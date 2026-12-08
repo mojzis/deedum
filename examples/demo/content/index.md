@@ -8,3 +8,4 @@ This site is built from a folder of markdown files, a data file and a small `App
 - Read the [blog](/demo/blog/).
 - Browse the [tools](/demo/tools/).
 - Learn [about](/demo/about/) the demo.
+- Flip through a [slide deck](/demo/talk/) made from one markdown file.

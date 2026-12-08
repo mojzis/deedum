@@ -66,7 +66,9 @@ Lookup order: the site's `templates/`, then the built-ins, then the built-ins un
 the `builtin/` prefix.
 
 - built-ins: `deedum/head.html`, `deedum/base.html`, `deedum/favicon_links.html`,
-  `page.html`, `404.html`
+  `page.html`, `slides.html`, `404.html`
+- `slides.html` turns a page into a deck: `---` splits slides, `Note:` starts notes;
+  restyle by extending `builtin/slides.html` and adding CSS in its `style` block
 - `<collection>.html` is the default template for pages in that collection
 - an override extends the original as `{% extends "builtin/deedum/head.html" %}`
 

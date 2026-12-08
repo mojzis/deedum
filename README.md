@@ -168,13 +168,44 @@ Lookup order: your `templates/` folder, then deedum's built-ins, then the built-
 again under the `builtin/` prefix.
 
 - built-ins: `deedum/head.html`, `deedum/base.html`, `deedum/favicon_links.html`,
-  `page.html` and `404.html`
+  `page.html`, `slides.html` and `404.html`
 - a page in the collection `blog` uses `blog.html` when you have one, else `page.html`
 - an override reaches the original through the prefix:
   `{% extends "builtin/deedum/head.html" %}`, then override a block such as `meta`
   and call `{{ super() }}`
 
 Templates see `site`, `page`, `url()`, `absolute()`, `collections`, `data` and `now`.
+
+## Slides
+
+A page with `template: slides.html` becomes a slide deck. A `---` line, with a blank
+line before it, starts a new slide; the first `# heading` stays on the first slide. A
+paragraph that starts with `Note:` and everything after it on that slide are speaker
+notes.
+
+```markdown
+---
+template: slides.html
+---
+
+# My talk
+
+Note: welcome everyone
+
+---
+
+### Second slide
+
+- a point
+```
+
+The deck is one self-contained page: arrow keys, space or a click move between slides,
+`n` shows the notes, `f` goes full screen, `#3` in the URL opens slide 3, and printing
+gives one slide per page (a PDF handout). Without JavaScript the slides stack. To
+restyle it, override `slides.html`, extend `builtin/slides.html` and add CSS in the
+`style` block after `{{ super() }}`, for example `:root{--accent:#c00;--font:Georgia}`.
+The `slides` filter (`page | slides`) gives each slide's `body` and `notes` for a deck
+template of your own.
 
 ## Notes
 
