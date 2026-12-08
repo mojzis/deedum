@@ -82,11 +82,15 @@ def _target(root: Path, base_path: str, path: str) -> Path | None:
     return None if ".." in rel.split("/") or not _inside(root, target) else target
 
 
+# Python's own table only: /etc/mime.types differs between machines.
+_TYPES = mimetypes.MimeTypes()
+
+
 def _read(root: Path, target: Path) -> _Reply:
     body = _slurp(target)
     if body is None:
         return _missing(root)
-    kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    kind = _TYPES.guess_type(target.name)[0] or "application/octet-stream"
     if kind.startswith("text/"):
         kind += "; charset=utf-8"
     return _Reply(200, body, kind)
