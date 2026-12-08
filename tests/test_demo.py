@@ -211,7 +211,7 @@ def test_draft_and_underscore_file_make_no_output(out: Path) -> None:
 
 def test_check_finds_nothing(out: Path) -> None:
     report = check_folder(out, BASE_PATH)
-    assert report.pages == 13
+    assert report.pages == 14
     assert report.findings == []
 
 
@@ -224,7 +224,7 @@ def test_cli_round_trip(tmp_path: Path) -> None:
         ],
     )  # fmt: skip
     assert result.exit_code == 0, result.output
-    assert "checked 13 pages: 0 errors, 0 warnings" in result.output
+    assert "checked 14 pages: 0 errors, 0 warnings" in result.output
     assert (tmp_path / "site" / "index.html").is_file()
 
 
@@ -344,7 +344,7 @@ def test_example_is_left_clean() -> None:
 
 HEADINGS = (
     "What deedum does", "Install and first run", "The three ways in",
-    "deedum extras", "Commands", "Config reference", "Templates", "Notes",
+    "deedum extras", "Commands", "Config reference", "Templates", "Slides", "Notes",
     "The demo",
 )  # fmt: skip
 

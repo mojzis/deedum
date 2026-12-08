@@ -30,6 +30,8 @@ Configured here. Pick the way in that fits, take the first that applies.
      a missing description or og:image are warnings (exit 0, `--strict` makes them
      exit 1). `deedum build --check` runs it after the build.
    - `uv run deedum init` scaffolds a new site, including a GitHub Pages workflow.
+   - A slide deck is a page with `template: slides.html`: a `---` line (blank line
+     before it) starts a slide, a paragraph starting `Note:` starts speaker notes.
 
 Reading the result of `build`: three lines on stdout, `pages N`, `static N`,
 `extras N: paths`. Errors go to stderr as `error: ...` with an optional `hint: ...`.

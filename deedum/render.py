@@ -12,6 +12,7 @@ from jinja2.runtime import Context
 from markupsafe import Markup
 from PIL import Image
 
+from deedum.content import split_slides
 from deedum.errors import RenderError
 from deedum.site import Page, Site, _is_external, _split_suffix
 
@@ -91,6 +92,7 @@ def _build_env(
         "head_extra": Markup(site.head_extra),  # noqa: S704 -- trusted site config
     }
     env.globals.update(globals_)
+    env.filters["slides"] = lambda page: split_slides(page.source)
     return env
 
 

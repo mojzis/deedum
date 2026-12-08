@@ -11,9 +11,11 @@ is a client of the same API a hand-written build script uses.
   validates. Produces a `Site`.
 - **site**: `Site` (settings plus `url()` / `absolute()`), `Page`.
 - **content**: loads `content/**/*.md` into pages (frontmatter, markdown, title and
-  description fallbacks), collections, data files.
+  description fallbacks), collections, data files; `split_slides` cuts a page's
+  markdown into slides and speaker notes.
 - **render**: the Jinja environment (target templates before built-ins) and the
-  built-in templates under `deedum/templates/deedum/`.
+  built-in templates under `deedum/templates/deedum/`. Registers the `slides` filter;
+  `slides.html` is the built-in deck (decision 0017).
 - **builder**: `Builder(site, out)`: output safety, render, copy static, record pages,
   `finish()` writes the extras.
 - **extras**: one module per output: sitemap, robots, favicons, feeds, llms, 404.

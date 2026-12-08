@@ -6,6 +6,7 @@ import json
 import re
 import tomllib
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 from typing import Any
@@ -165,6 +166,66 @@ def _first_paragraph(tokens: list[Token]) -> str:
         if tok.type == "paragraph_open" and tok.level == 0:
             return _truncate(_plain_text(tokens[i + 1]))
     return ""
+
+
+# ---- slides ----------------------------------------------------------------
+
+_NOTE = "Note:"
+
+
+@dataclass(frozen=True)
+class Slide:
+    """One slide of a deck: its HTML and the speaker notes after ``Note:``."""
+
+    body: Markup
+    notes: Markup
+
+
+def _note_start(tokens: list[Token]) -> int | None:
+    """Index of the top-level paragraph that opens with ``Note:``, if any."""
+    for i, tok in enumerate(tokens[:-1]):
+        inline = tokens[i + 1]
+        if (
+            tok.type == "paragraph_open"
+            and tok.level == 0
+            and inline.children
+            and inline.children[0].type == "text"
+            and inline.children[0].content.startswith(_NOTE)
+        ):
+            return i
+    return None
+
+
+def _render(tokens: list[Token]) -> Markup:
+    html = _MD.renderer.render(tokens, _MD.options, {})
+    return Markup(html)  # noqa: S704 -- owner-authored markdown, as for page bodies
+
+
+def _slide(tokens: list[Token]) -> Slide:
+    cut = _note_start(tokens)
+    if cut is None:
+        return Slide(body=_render(tokens), notes=Markup(""))
+    first = tokens[cut + 1].children[0]  # ty: ignore[not-subscriptable]
+    first.content = first.content.removeprefix(_NOTE).lstrip()
+    return Slide(body=_render(tokens[:cut]), notes=_render(tokens[cut:]))
+
+
+def split_slides(source: str) -> list[Slide]:
+    """Split markdown into slides at top-level ``---`` rules (decision 0017).
+
+    The first ``# heading`` stays on the first slide. Within a slide, a paragraph
+    starting with ``Note:`` and everything after it become speaker notes.
+    """
+    slides: list[Slide] = []
+    chunk: list[Token] = []
+    for tok in _MD.parse(source):
+        if tok.type == "hr" and tok.level == 0:
+            slides.append(_slide(chunk))
+            chunk = []
+        else:
+            chunk.append(tok)
+    slides.append(_slide(chunk))
+    return [s for s in slides if s.body.strip() or s.notes.strip()]
 
 
 # ---- pages -----------------------------------------------------------------

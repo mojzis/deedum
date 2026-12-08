@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="{{ page.lang }}">
+<head>
+{% include "deedum/head.html" %}
+<style>
+{% block style %}
+:root{--bg:#1d1f21;--fg:#1d1f21;--paper:#fff;--accent:#2a6f97;--muted:#6b7280;--font:system-ui,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+html,body{margin:0;background:var(--bg)}
+body{font-family:var(--font)}
+.slide{box-sizing:border-box;width:min(100vw,177.78vh);aspect-ratio:16/9;margin:1rem auto;container-type:inline-size;background:var(--paper);color:var(--fg);overflow:hidden;position:relative}
+.slide .inner{box-sizing:border-box;height:100%;padding:5cqw 7cqw;display:flex;flex-direction:column;justify-content:center;font-size:2.6cqw;line-height:1.4}
+.slide:first-of-type .inner{text-align:center}
+.slide h1{font-size:2.3em;margin:0 0 .4em;line-height:1.1}
+.slide h2{font-size:1.6em;margin:0 0 .6em;color:var(--accent)}
+.slide h3{font-size:1.2em;margin:0 0 .4em}
+.slide p,.slide ul,.slide ol,.slide pre,.slide blockquote,.slide table{margin:0 0 .6em}
+.slide li{margin:.15em 0}
+.slide a{color:var(--accent)}
+.slide img{max-width:100%;max-height:60cqw;object-fit:contain;align-self:center}
+.slide pre{font-family:var(--mono);font-size:.75em;background:#f3f4f6;padding:.6em .9em;border-radius:.3em;overflow:auto;text-align:left}
+.slide code{font-family:var(--mono)}
+.slide blockquote{border-left:.25em solid var(--accent);padding-left:.8em;color:var(--muted)}
+.slide table{border-collapse:collapse}
+.slide th,.slide td{border-bottom:1px solid #ddd;padding:.2em .6em;text-align:left}
+.notes{display:none}
+.counter{display:none}
+.js body{height:100vh;display:grid;place-items:center;overflow:hidden}
+.js .slide{display:none;margin:0}
+.js .slide.current{display:block}
+.js .counter{display:block;position:fixed;right:.8rem;bottom:.5rem;font:.8rem var(--font);color:#9ca3af}
+.js.show-notes .slide.current .notes{display:block;position:fixed;left:0;right:0;bottom:0;max-height:30vh;overflow:auto;background:#000c;color:#fff;font:1.1rem/1.5 var(--font);padding:.6rem 1.2rem}
+.js.show-notes .slide.current .notes p{margin:.3rem 0}
+@media print{
+  @page{size:1280px 720px;margin:0}
+  html,body,.js body{background:none;height:auto;display:block;place-items:normal;overflow:visible}
+  .deck{width:100%}
+  .slide,.js .slide{display:block;width:100%;height:100vh;aspect-ratio:auto;margin:0;break-after:page}
+  .notes,.counter{display:none!important}
+}
+{% endblock %}
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+<main class="deck">
+{% for slide in page | slides %}
+<section class="slide" id="{{ loop.index }}"><div class="inner">
+{{ slide.body }}
+</div>
+{% if slide.notes %}<aside class="notes">{{ slide.notes }}</aside>{% endif %}
+</section>
+{% endfor %}
+</main>
+<div class="counter" aria-live="polite"></div>
+<script>
+(function () {
+  var root = document.documentElement;
+  var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+  var counter = document.querySelector(".counter");
+  if (!slides.length) return;
+  root.classList.add("js");
+  var at = 0;
+  function show(n) {
+    at = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, i) { s.classList.toggle("current", i === at); });
+    counter.textContent = (at + 1) + " / " + slides.length;
+    if (location.hash !== "#" + (at + 1)) history.replaceState(null, "", "#" + (at + 1));
+  }
+  function fromHash() {
+    var n = parseInt(location.hash.slice(1), 10);
+    show(isNaN(n) ? 0 : n - 1);
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var k = e.key;
+    if (["ArrowRight", "ArrowDown", "PageDown", " ", "l", "j"].indexOf(k) >= 0) show(at + 1);
+    else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "h", "k"].indexOf(k) >= 0) show(at - 1);
+    else if (k === "Home") show(0);
+    else if (k === "End") show(slides.length - 1);
+    else if (k === "n") root.classList.toggle("show-notes");
+    else if (k === "f") {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (root.requestFullscreen) root.requestFullscreen();
+    } else return;
+    e.preventDefault();
+  });
+  document.addEventListener("click", function (e) {
+    if (e.target.closest("a, button, .notes")) return;
+    show(e.clientX < window.innerWidth / 3 ? at - 1 : at + 1);
+  });
+  var x0 = null;
+  document.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 40) show(dx < 0 ? at + 1 : at - 1);
+  });
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+})();
+</script>
+</body>
+</html>
