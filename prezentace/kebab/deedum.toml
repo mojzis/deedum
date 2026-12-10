@@ -1,0 +1,7 @@
+title = "Le kebab"
+description = "Une présentation très kebaboïde, en français simple."
+base_url = "https://mojzis.github.io"
+base_path = "/deedum/kebab/"
+lang = "fr"
+author = "Jonáš Stupka"
+relative_links = true

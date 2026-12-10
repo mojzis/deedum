@@ -1,0 +1,58 @@
+{% extends "builtin/slides.html" %}
+{% block style %}
+{{ super() }}
+/* ---- très kebaboïde ---- */
+:root{
+  --bg:#24150b;--paper:#fbf0d9;--fg:#3a210f;--accent:#c8361d;--muted:#7a5a3a;
+  --bread:#e6be74;--meat:#8b4a22;--lettuce:#5fa52f;--tomato:#d7392b;--onion:#d9c3e6;--sauce:#ffffff;
+  --font:"Nunito","Arial Rounded MT Bold","Segoe UI",system-ui,sans-serif;
+}
+body{background:radial-gradient(circle at 50% 40%,#3b2313,var(--bg))}
+.slide{border-radius:1.4cqw;box-shadow:0 0 0 .5cqw var(--bread),0 2cqw 5cqw #0008}
+/* the kebab layers: bread, meat, lettuce, tomato, onion, sauce */
+.slide::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2.2cqw;
+  background:linear-gradient(to bottom,var(--sauce) 0 16%,var(--onion) 16% 32%,var(--tomato) 32% 50%,var(--lettuce) 50% 68%,var(--meat) 68% 86%,var(--bread) 86%)}
+.slide::before{content:"🥙";position:absolute;right:3cqw;top:2cqw;font-size:7cqw;opacity:.18;transform:rotate(15deg)}
+.slide:has(.full)::before,.slide:has(.full)::after{display:none}
+.slide h1{font-size:3.2em;color:var(--accent);font-weight:900;letter-spacing:-.02em}
+.slide h2{font-size:1.8em;color:var(--accent);font-weight:900}
+.slide h3{color:var(--muted);font-weight:700}
+.slide strong{color:var(--meat)}
+.slide ul,.slide ol{font-size:1.15em}
+.slide li::marker{color:var(--accent)}
+.js .counter::before{content:"🥙 "}
+
+/* full-bleed photo slides */
+.full{position:absolute;inset:0;background:#000 center/cover no-repeat}
+.full .overlay{position:absolute;left:0;right:0;bottom:0;padding:4cqw 6cqw 5cqw;text-align:center;color:#fff;
+  background:linear-gradient(to top,#000c,#0000);text-shadow:0 .3cqw 1cqw #000}
+.full .overlay .big{font-size:7cqw;font-weight:900;line-height:1.05;margin:0}
+.full .overlay p{font-size:3cqw;margin:.6cqw 0 0}
+.full .credit{position:absolute;right:1.2cqw;bottom:.8cqw;font-size:1cqw;color:#fffb;text-shadow:0 0 .4cqw #000}
+.full .credit a{color:#fffb}
+
+/* layouts */
+.big{font-size:2.4em;font-weight:900;line-height:1.1;margin:0 0 .3em}
+.center{text-align:center}
+.emoji{font-size:3em;line-height:1}
+.cols{display:grid;grid-template-columns:1.1fr 1fr;gap:4cqw;align-items:center}
+.cols img{max-height:none;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:1.2cqw;box-shadow:0 1cqw 2cqw #0004}
+.photo-credit{font-size:.4em;color:var(--muted);margin-top:.4em}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2cqw}
+.grid div{background:#fff;border-radius:1.4cqw;padding:1.6cqw;text-align:center;font-weight:800;box-shadow:0 .5cqw 1.2cqw #0002}
+.grid span{display:block;font-size:2.4em;line-height:1.2}
+.timeline{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:1.5cqw;text-align:center}
+.timeline .step{background:#fff;border-radius:1.4cqw;padding:1.8cqw 1cqw;box-shadow:0 .5cqw 1.2cqw #0002}
+.timeline .step span{display:block;font-size:2.6em}
+.timeline .step b{display:block;color:var(--accent);font-size:1.3em}
+.timeline .arrow{font-size:2em;color:var(--meat)}
+.pro,.contra{background:#fff;border-radius:1.4cqw;padding:1.5cqw 2.5cqw;box-shadow:0 .5cqw 1.2cqw #0002}
+.pro h3{color:var(--lettuce)}
+.contra h3{color:var(--tomato)}
+.pro ul,.contra ul{list-style:none;padding:0;margin:0}
+.slide:nth-of-type(2) .inner{text-align:center}
+.slide:nth-of-type(2) .emoji{margin:0}
+.pro,.contra{align-self:stretch}
+.pro li,.contra li{margin:.3em 0}
+.verdict{margin-top:2cqw;text-align:center;font-size:1.3em;font-weight:900;color:var(--meat)}
+{% endblock %}
