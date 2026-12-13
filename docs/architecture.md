@@ -16,8 +16,10 @@ is a client of the same API a hand-written build script uses.
 - **render**: the Jinja environment (target templates before built-ins) and the
   built-in templates under `deedum/templates/deedum/`. Registers the `slides` filter;
   `slides.html` is the built-in deck (decision 0017).
-- **builder**: `Builder(site, out)`: output safety, render, copy static, record pages,
-  `finish()` writes the extras.
+- **builder**: `Builder(site, out)`: output safety, render, copy static (plus hashed
+  CSS/JS copies), record pages, `finish()` writes the extras.
+- **assets**: content-hashed names for static CSS/JS; `AssetNames` backs the hashing
+  in the template `url()` (decision 0018).
 - **extras**: one module per output: sitemap, robots, favicons, feeds, llms, 404.
 - **app**: `deedum.App`, the hooks the convention build calls, and `build()`.
 - **foreign**: `write_extras`, the engine of `deedum extras <dir>`.

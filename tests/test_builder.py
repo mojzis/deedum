@@ -79,6 +79,7 @@ def test_full_build(tmp_path):
         ".nojekyll",
         "404.html",
         "about/index.html",
+        "css/s.7c98040a54.css",
         "css/s.css",
         "index.html",
         "robots.txt",

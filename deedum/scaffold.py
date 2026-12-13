@@ -51,6 +51,7 @@ base_url = "https://example.github.io"  # change me: scheme://host, no path
 # out = "_site"                 # output folder; the build clears it
 # app = "module:Class"          # a deedum.App subclass in a file next to this one
 # allow_tracked_out = false     # let the build clear tracked files in out
+# hash_assets = true            # url() links CSS/JS as name.<hash>.ext
 """
 
 _HOME = """\

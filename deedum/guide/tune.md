@@ -27,6 +27,7 @@ Precedence: flag, then `DEEDUM_BASE_URL` / `DEEDUM_BASE_PATH`, then the file.
 | `out` | output folder, `_site` |
 | `app` | `module:Class` of a `deedum.App` subclass |
 | `allow_tracked_out` | let the build clear an output folder holding tracked files |
+| `hash_assets` | `url()` links static CSS/JS by a content-hashed name, true by default |
 
 ## Commands
 
