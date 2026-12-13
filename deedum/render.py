@@ -12,6 +12,7 @@ from jinja2.runtime import Context
 from markupsafe import Markup
 from PIL import Image
 
+from deedum.assets import AssetNames
 from deedum.content import split_slides
 from deedum.errors import RenderError
 from deedum.site import Page, Site, _is_external, _split_suffix
@@ -72,8 +73,12 @@ def _build_env(
         lstrip_blocks=True,
     )
 
+    assets = AssetNames(site.root / site.static) if site.hash_assets else None
+
     @jinja2.pass_context
     def url(ctx: Context, path: str) -> str:
+        if assets is not None:
+            path = assets.rewrite(path)
         page = ctx.get("page")
         # The 404 page is served at any depth: links must not be page-relative.
         if page is None or page.output == "404.html":

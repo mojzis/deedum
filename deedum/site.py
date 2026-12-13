@@ -90,6 +90,7 @@ class Site:
     feeds: tuple[str, ...] = ()
     llms: bool = False
     allow_tracked_out: bool = False
+    hash_assets: bool = True
     robots_extra_sitemaps: tuple[str, ...] = ()
     content: str = "content"
     templates: str = "templates"

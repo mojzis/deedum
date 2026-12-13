@@ -16,6 +16,7 @@ from typing import Any
 
 from markupsafe import Markup
 
+from deedum.assets import hashed_name, is_hashed
 from deedum.errors import ConfigError, ContentError, DeedumError
 from deedum.extras import favicons as favicons_mod
 from deedum.extras import feeds as feeds_mod
@@ -325,8 +326,16 @@ class Builder:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(entry, target)
                     count += 1
+                    if self.site.hash_assets and is_hashed(rel):
+                        self._copy_hashed(entry, rel)
         self._static += count
         return count
+
+    def _copy_hashed(self, entry: Path, rel: str) -> None:
+        """Write ``entry`` again under its content-hashed name (decision 0018)."""
+        name = hashed_name(rel, entry.read_bytes())
+        target = self._claim(name, f"hashed copy of static file {str(entry)!r}")
+        shutil.copy2(entry, target)
 
     def _planned_extras(self) -> list[tuple[str, str]]:
         """Every (output path, label) ``finish`` will write, in write order."""

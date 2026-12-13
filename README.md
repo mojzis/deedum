@@ -157,6 +157,7 @@ both). An unknown key is an error with a suggestion.
 | `out` | string | `_site` | output folder; the build clears it |
 | `app` | string | empty | `module:Class` of a `deedum.App` subclass |
 | `allow_tracked_out` | boolean | `false` | let the build clear an output folder that holds tracked files |
+| `hash_assets` | boolean | `true` | copy static CSS/JS also as `name.<hash>.ext` and link that from `url()` |
 
 Precedence for `base_url` and `base_path`: the flag (`--base-url`, `--base-path`),
 then `DEEDUM_BASE_URL` / `DEEDUM_BASE_PATH`, then the file. `base_url` must come from
@@ -175,6 +176,12 @@ again under the `builtin/` prefix.
   and call `{{ super() }}`
 
 Templates see `site`, `page`, `url()`, `absolute()`, `collections`, `data` and `now`.
+
+Cache busting: link stylesheets and scripts through `url()`, as in
+`{{ url('style.css') }}`. For a `.css` or `.js` file in `static/` it returns
+`style.<hash>.css`, a name that changes with the file's content, and the build writes
+that copy next to the original, so browsers never keep a stale stylesheet after a
+deploy. Turn it off with `hash_assets = false`.
 
 ## Slides
 

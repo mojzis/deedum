@@ -34,7 +34,8 @@ leaves the look and the content to the site.
 
 - A general-purpose static site generator with themes and a plugin ecosystem.
 - Deployment. Sites keep their GitHub Pages workflow.
-- Asset pipelines: bundling, minifying, hashing.
+- Asset pipelines: bundling, minifying. (Content-hashed CSS/JS names are the one
+  exception, decision 0018.)
 - Fetching anything from the network at build time.
 
 ## Principles
