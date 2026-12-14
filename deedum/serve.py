@@ -10,7 +10,8 @@ import mimetypes
 import shutil
 import tempfile
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -117,8 +118,7 @@ def _resolve(root: Path, base_path: str, raw: str) -> _Reply:
 class _Builds:
     """The current and the previous build folder, and what the handler needs."""
 
-    def __init__(self, complain: Callable[[str], None]) -> None:
-        self.complain = complain
+    def __init__(self) -> None:
         self.out = Path()
         self._lock = threading.Lock()
         self._current: Path | None = None
@@ -151,12 +151,19 @@ class _Builds:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    def __init__(self, builds: _Builds, *args: Any, **kwargs: Any) -> None:
-        self.builds = builds
+    def __init__(
+        self,
+        reply: Callable[[str], _Reply],
+        complain: Callable[[str], None],
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
+        self.reply = reply
+        self.complain = complain
         super().__init__(*args, **kwargs)
 
     def _answer(self, *, head: bool) -> None:
-        reply = self.builds.reply(self.path)
+        reply = self.reply(self.path)
         self.send_response(reply.status)
         if reply.location:
             self.send_header("Location", reply.location)
@@ -177,7 +184,7 @@ class _Handler(BaseHTTPRequestHandler):
         """No per-request logging."""
 
     def log_error(self, format: str, *args: Any) -> None:
-        self.builds.complain(f"error: {format % args}")
+        self.complain(f"error: {format % args}")
 
 
 def watched(root: Path, out: Path, path: str) -> bool:
@@ -205,12 +212,33 @@ def _build(load: Callable[[str], Site], port: int, builds: _Builds) -> BuildRepo
     return report
 
 
-def _listen(port: int, builds: _Builds) -> ThreadingHTTPServer:
+def _listen(
+    port: int, reply: Callable[[str], _Reply], complain: Callable[[str], None]
+) -> ThreadingHTTPServer:
     try:
-        return ThreadingHTTPServer((HOST, port), partial(_Handler, builds))
+        return ThreadingHTTPServer((HOST, port), partial(_Handler, reply, complain))
     except OSError as err:
         msg = f"cannot listen on port {port}: {err.strerror or err}"
         raise DeedumError(msg, hint="pass --port with a free port") from err
+
+
+@contextmanager
+def serving(
+    folder: Path, base_path: str, complain: Callable[[str], None]
+) -> Generator[str]:
+    """Serve ``folder`` as it is on ``127.0.0.1``, on a free port, while open.
+
+    Yields the site's address with the base path. Nothing is built or deleted.
+    """
+    httpd = _listen(0, partial(_resolve, folder.resolve(), base_path), complain)
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.1,), daemon=True)
+    thread.start()
+    try:
+        yield f"http://{HOST}:{httpd.server_address[1]}{base_path}"
+    finally:
+        httpd.shutdown()
+        thread.join()
+        httpd.server_close()
 
 
 def serve(  # noqa: PLR0913 -- one keyword per seam the CLI and the tests use
@@ -229,8 +257,8 @@ def serve(  # noqa: PLR0913 -- one keyword per seam the CLI and the tests use
     ``ready`` gets the bound port once the first build is being served.
     """
     stop = stop_event or threading.Event()
-    builds = _Builds(complain)
-    httpd = _listen(port, builds)
+    builds = _Builds()
+    httpd = _listen(port, builds.reply, complain)
     bound = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, args=(0.1,), daemon=True)
     try:

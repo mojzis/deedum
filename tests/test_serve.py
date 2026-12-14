@@ -283,11 +283,11 @@ def test_unreadable_target_is_a_404(build_dir):
 
 
 def test_builds_before_the_first_install_say_building(tmp_path):
-    assert _Builds(print).reply(HOME).status == 503
+    assert _Builds().reply(HOME).status == 503
 
 
 def test_builds_keep_two_and_delete_the_rest(tmp_path):
-    builds = _Builds(print)
+    builds = _Builds()
     site = Site(title="T", base_url="https://e.test", root=tmp_path)
     folders = [tmp_path / name for name in "abc"]
     list(map(Path.mkdir, folders))

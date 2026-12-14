@@ -18,6 +18,7 @@ from deedum.check import CheckReport, check_folder
 from deedum.config import DEEDUM_TOML, PYPROJECT, has_pyproject_table, load_site
 from deedum.errors import ConfigError, DeedumError
 from deedum.foreign import write_extras
+from deedum.layout import DEFAULT_WIDTHS, LayoutReport, check_layout
 from deedum.scaffold import init_site, new_entry
 from deedum.serve import serve as run_server
 from deedum.site import Site, normalise_base_path
@@ -168,6 +169,67 @@ def check(
             site = _site(config, base_url, base_path)
             report = check_folder(folder or site.root / site.out, site.base_path)
         _report(report, strict=strict)
+
+
+def _layout_report(report: LayoutReport, *, strict: bool) -> None:
+    """Print the findings, the screenshot folder and the summary; exit like check."""
+    for line in report.lines:
+        _say(line)
+    _say(f"shots {report.shots}")
+    _say(report.summary)
+    if report.errors or (strict and report.warnings):
+        raise typer.Exit(1)
+
+
+@app.command()
+def layout(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
+    folder: Annotated[
+        Path | None,
+        typer.Argument(help="A folder of built HTML; default is the configured out."),
+    ] = None,
+    width: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--width",
+            "-w",
+            min=200,
+            max=4000,
+            help="Viewport width in px, repeatable; default 375 (a phone).",
+        ),
+    ] = None,
+    only: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--only", help="Only pages matching this glob, e.g. 'blog/*'; repeatable."
+        ),
+    ] = None,
+    shots: Annotated[
+        Path | None,
+        typer.Option("--shots", help="Screenshot folder; default is a temp folder."),
+    ] = None,
+    config: Config = None,
+    base_path: BasePath = None,
+    strict: Annotated[
+        bool, typer.Option("--strict", help="Warnings exit 1 too.")
+    ] = False,
+) -> None:
+    """Render built pages in headless Chromium: screenshots and layout bugs."""
+    with _failures():
+        if folder is not None and not _configured(config):
+            found = normalise_base_path(base_path or "/")
+        else:
+            site = _site(config, None, base_path)
+            folder = folder or site.root / site.out
+            found = site.base_path
+        report = check_layout(
+            folder,
+            found,
+            widths=tuple(width or DEFAULT_WIDTHS),
+            shots=shots,
+            only=only,
+            complain=_complain,
+        )
+        _layout_report(report, strict=strict)
 
 
 @app.command()

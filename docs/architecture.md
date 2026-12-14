@@ -25,11 +25,14 @@ is a client of the same API a hand-written build script uses.
 - **foreign**: `write_extras`, the engine of `deedum extras <dir>`.
 - **check**: `check_folder`, lints a built folder (links, leftover template syntax,
   head metadata); shares the HTML walk with `foreign`.
+- **layout**: `check_layout`, renders a built folder in headless Chromium
+  (Playwright, the `layout` extra): screenshots per page and width, and the findings
+  of `layout.js`, which runs in the page (decision 0019).
 - **scaffold**: `init_site` and `new_entry`, the only writers into a user's source
   tree; exclusive create, never through a symlink.
 - **serve**: builds into temp folders, serves the newest good build on `127.0.0.1`
   with stdlib `http.server`, rebuilds on `watchfiles` events.
-- **cli**: typer router (`build`, `check`, `extras`, `init`, `new`, `serve`, `guide`);
+- **cli**: typer router (`build`, `check`, `layout`, `extras`, `init`, `new`, `serve`, `guide`);
   each command calls one function above. `deedum guide` prints the agent pages shipped
   in `deedum/guide/`.
 
@@ -47,6 +50,12 @@ is a client of the same API a hand-written build script uses.
 `deedum check [dir]`: config (optional with a dir) → walk `*.html` below the folder →
 per page: links, leftover `{{`/`{%`, head metadata → findings, exit 1 on errors
 (`--strict`: on warnings too). `deedum build --check` runs it on the build's output.
+
+`deedum layout [dir]`: prepare the screenshot folder → serve the folder on
+`127.0.0.1` (serve's resolver, no build) → launch Chromium → per width, per page: new
+context at that viewport, load, wait for fonts, full-page shot, run `layout.js`,
+crop each finding with its element outlined; page, console and network events become
+findings too → exit 1 on errors (`--strict`: on warnings too).
 
 `deedum serve`: bind `127.0.0.1:<port>` → `load_site` with `base_url` localhost →
 build into `deedum-serve-*` temp folder → serve it; on a `watchfiles` batch, rebuild

@@ -45,6 +45,8 @@ leaves the look and the content to the site.
 - Safe by default: autoescape on, undefined variables fail the build, the output folder
   is never something that holds sources.
 - A build needs no network and no system libraries beyond what wheels bring.
+  (`deedum layout` is a check, not a build: it needs the optional Playwright extra
+  and its Chromium, decision 0019.)
 - Fail with a message that names the file and the key.
 
 ## Open questions
