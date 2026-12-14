@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from PIL import Image
+
 from deedum.errors import ConfigError, DeedumError
 from deedum.foreign import _url, html_files
 from deedum.serve import serving
@@ -29,6 +31,7 @@ if TYPE_CHECKING:
     from playwright.sync_api import Browser, Page
 
 DEFAULT_WIDTHS = (375,)
+SHOT_WIDTH = 400
 HEIGHT = 800
 PAD = 24
 MAX_CROP = 1600
@@ -69,6 +72,18 @@ class LayoutReport:
     widths: tuple[int, ...]
     shots: Path
     findings: list[LayoutFinding] = field(default_factory=list)
+    shot_width: int = SHOT_WIDTH
+
+    @property
+    def overview(self) -> str:
+        """Where the page screenshots are and how they are scaled."""
+        scaled = [
+            f"{w} px shown at {self.shot_width} px"
+            for w in self.widths
+            if w > self.shot_width
+        ]
+        note = f" ({'; '.join(scaled)})" if scaled else ""
+        return f"shots {self.shots}{note}"
 
     @property
     def errors(self) -> int:
@@ -113,18 +128,23 @@ def default_shots(folder: Path) -> Path:
     return Path(tempfile.gettempdir()) / "deedum-layout" / digest
 
 
-def prepare_shots(shots: Path) -> None:
-    """Empty ``shots`` for a new run; refuse a folder deedum did not make."""
+def _own(shots: Path) -> None:
+    """Make ``shots`` deedum's folder; refuse one with files deedum did not put."""
     if shots.is_symlink() or (shots.exists() and not shots.is_dir()):
         msg = f"screenshot folder {shots} is not a folder"
         raise ConfigError(msg)
-    if shots.is_dir() and any(shots.iterdir()):
-        if not (shots / MARKER).is_file():
-            msg = f"screenshot folder {shots} is not empty and was not made by deedum"
-            raise ConfigError(msg, hint="pass an empty or new folder to --shots")
-        shutil.rmtree(shots)
+    if shots.is_dir() and any(shots.iterdir()) and not (shots / MARKER).is_file():
+        msg = f"screenshot folder {shots} is not empty and was not made by deedum"
+        raise ConfigError(msg, hint="pass an empty or new folder to --shots")
     shots.mkdir(parents=True, exist_ok=True)
     (shots / MARKER).write_text("screenshots by deedum layout\n", encoding="utf-8")
+
+
+def prepare_shots(shots: Path) -> None:
+    """Empty ``shots`` for a new run; refuse a folder deedum did not make."""
+    _own(shots)
+    shutil.rmtree(shots)
+    _own(shots)
 
 
 def shot_path(shots: Path, width: int, rel: str, number: int = 0) -> Path:
@@ -230,30 +250,56 @@ def _look(
     return findings
 
 
-def _render(  # noqa: PLR0913, PLR0917 -- one page at one width needs all of these
-    browser: Browser,
-    address: str,
-    rel: str,
-    width: int,
-    shots: Path,
-    script: str,
-) -> list[LayoutFinding]:
-    context = browser.new_context(viewport={"width": width, "height": HEIGHT})
+@dataclass(frozen=True)
+class _Run:
+    """What every page render of one run shares."""
+
+    address: str
+    shots: Path
+    script: str
+    shot_width: int
+
+
+def shrink(path: Path, width: int) -> None:
+    """Scale the PNG at ``path`` down to ``width`` px wide, if it is wider."""
+    with Image.open(path) as image:
+        if image.width <= width:
+            return
+        height = max(1, round(image.height * width / image.width))
+        small = image.resize((width, height), Image.Resampling.LANCZOS)
+    small.save(path, optimize=True)
+
+
+def _open(browser: Browser, width: int, scale: float = 1) -> Page:
+    """A blank page in a fresh context; close it with ``page.context.close()``."""
+    context = browser.new_context(
+        viewport={"width": width, "height": HEIGHT}, device_scale_factor=scale
+    )
+    return context.new_page()
+
+
+def _load(page: Page, run: _Run, rel: str) -> None:
+    page.goto(run.address + _url(rel), wait_until="load", timeout=LOAD_TIMEOUT_MS)
+    page.evaluate("() => document.fonts.ready.then(() => true)")
+
+
+def _render(browser: Browser, run: _Run, rel: str, width: int) -> list[LayoutFinding]:
+    page = _open(browser, width)
     try:
-        page = context.new_page()
-        listener = _Listener(urlsplit(address)._replace(path="").geturl())
+        listener = _Listener(urlsplit(run.address)._replace(path="").geturl())
         listener.attach(page)
-        page.goto(address + _url(rel), wait_until="load", timeout=LOAD_TIMEOUT_MS)
-        page.evaluate("() => document.fonts.ready.then(() => true)")
-        page.screenshot(path=shot_path(shots, width, rel), full_page=True)
-        found = _look(page, script, rel, width, shots)
+        _load(page, run, rel)
+        overview = shot_path(run.shots, width, rel)
+        page.screenshot(path=overview, full_page=True)
+        shrink(overview, run.shot_width)
+        found = _look(page, run.script, rel, width, run.shots)
         found += [
             LayoutFinding(rel, width, level, kind, "", detail)
             for level, kind, detail in listener.found
         ]
         return found
     finally:
-        context.close()
+        page.context.close()
 
 
 @contextmanager
@@ -283,13 +329,12 @@ def check_layout(  # noqa: PLR0913 -- every option of the command
     widths: tuple[int, ...] = DEFAULT_WIDTHS,
     shots: Path | None = None,
     only: list[str] | None = None,
+    shot_width: int = SHOT_WIDTH,
     complain: Callable[[str], None] = print,
     browser: Callable[[], Any] = chromium,
 ) -> LayoutReport:
     """Render every page of ``folder`` at each width; screenshots go to ``shots``."""
-    if folder.is_symlink() or not folder.is_dir():
-        msg = f"layout folder {folder} is not a folder"
-        raise ConfigError(msg, hint="build first, or pass the built folder")
+    _built(folder)
     rels = selected(folder, only or [])
     widths = tuple(sorted(set(widths)))
     shots = (shots or default_shots(folder)).absolute()
@@ -297,7 +342,90 @@ def check_layout(  # noqa: PLR0913 -- every option of the command
     script = _SCRIPT.read_text(encoding="utf-8")
     findings: list[LayoutFinding] = []
     with browser() as chrome, serving(folder, base_path, complain) as address:
+        run = _Run(address, shots, script, shot_width)
         for width in widths:
             for rel in rels:
-                findings += _render(chrome, address, rel, width, shots, script)
-    return LayoutReport(len(rels), widths, shots, sorted(findings))
+                findings += _render(chrome, run, rel, width)
+    return LayoutReport(len(rels), widths, shots, sorted(findings), shot_width)
+
+
+def _built(folder: Path) -> None:
+    if folder.is_symlink() or not folder.is_dir():
+        msg = f"layout folder {folder} is not a folder"
+        raise ConfigError(msg, hint="build first, or pass the built folder")
+
+
+def page_rel(folder: Path, page: str) -> str:
+    """The built file for ``page``: ``about/``, ``/about/`` or ``about/index.html``."""
+    rel = page.strip().lstrip("/")
+    if not rel.endswith(".html"):
+        rel = (
+            f"{rel}/index.html" if rel and not rel.endswith("/") else f"{rel}index.html"
+        )
+    if rel not in {r for r, _ in html_files(folder)}:
+        msg = f"no page {page!r} in {folder}"
+        raise ConfigError(msg, hint="use a page path that deedum layout printed")
+    return rel
+
+
+def zoom_path(shots: Path, width: int, rel: str) -> Path:
+    """The next free ``zoom/WIDTH/<page>-N.png`` under ``shots``."""
+    stem = shots / "zoom" / str(width) / rel.removesuffix(".html")
+    number = 1
+    while (path := stem.with_name(f"{stem.name}-{number}.png")).exists():
+        number += 1
+    return path
+
+
+def zoom(  # noqa: PLR0913 -- every option of the command
+    folder: Path,
+    base_path: str,
+    page: str,
+    *,
+    width: int = DEFAULT_WIDTHS[0],
+    selector: str | None = None,
+    region: tuple[float, float, float, float] | None = None,
+    scale: float = 1,
+    shots: Path | None = None,
+    complain: Callable[[str], None] = print,
+    browser: Callable[[], Any] = chromium,
+) -> Path:
+    """Screenshot part of one page at full size: an element, a region, or all of it.
+
+    ``region`` is ``x, y, width, height`` in page CSS px (the ``layout`` overview is
+    scaled down by its width over the shot width). ``scale`` > 1 renders sharper.
+    """
+    _built(folder)
+    rel = page_rel(folder, page)
+    shots = (shots or default_shots(folder)).absolute()
+    _own(shots)
+    path = zoom_path(shots, width, rel)
+    with browser() as chrome, serving(folder, base_path, complain) as address:
+        run = _Run(address, shots, "", SHOT_WIDTH)
+        view = _open(chrome, width, scale)
+        try:
+            _load(view, run, rel)
+            if selector:
+                found = view.locator(selector)
+                if not found.count():
+                    msg = f"no element matches {selector!r} on {rel} at {width} px"
+                    raise ConfigError(msg)
+                found.first.screenshot(path=path)
+            elif region:
+                x, y, w, h = region
+                box = {"x": x, "y": y, "width": w, "height": h}
+                view.screenshot(path=path, full_page=True, clip=_clip(box))
+            else:
+                view.screenshot(path=path, full_page=True)
+        finally:
+            view.context.close()
+    return path
+
+
+def _clip(box: dict[str, float]) -> Clip:
+    return {
+        "x": box["x"],
+        "y": box["y"],
+        "width": box["width"],
+        "height": box["height"],
+    }

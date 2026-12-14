@@ -35,7 +35,8 @@ Precedence: flag, then `DEEDUM_BASE_URL` / `DEEDUM_BASE_PATH`, then the file.
 | --- | --- |
 | `deedum build` | build the site; `--check` lints the output afterwards |
 | `deedum check [DIR]` | lint built HTML; `--strict` fails on warnings too |
-| `deedum layout [DIR]` | render built pages in Chromium: screenshots and layout bugs; `-w` widths, `--only` globs, `--shots` folder, `--strict` |
+| `deedum layout [DIR]` | render built pages in Chromium: screenshots and layout bugs; `-w` widths, `--only` globs, `--shots` folder, `--shot-width` (400), `--strict` |
+| `deedum shot PAGE` | screenshot one page at full size: `-s` element, `--clip X,Y,W,H` region, `--scale 2`, `-w` width |
 | `deedum extras DIR` | add sitemap, robots, icons to a folder something else built |
 | `deedum init [DIR]` | scaffold config, home page, template override, Pages workflow |
 | `deedum new COLLECTION TITLE` | create a content entry; `--slug` overrides the file name |
@@ -53,7 +54,9 @@ and a script error. Warnings are text over text, console errors and failed reque
 to other sites. Elements inside `data-deedum-ignore` are skipped, and so is overflow
 an element clips or scrolls. Screenshots go to a temp folder per site (or `--shots`,
 which must be new, empty or made by deedum, since it is cleared each run):
-`WIDTH/<page>.png` for the whole page, `WIDTH/<page>-N.png` for finding N. A finding
+`WIDTH/<page>.png` for the whole page, scaled down to `--shot-width` (the report
+says when), `WIDTH/<page>-N.png` for finding N at full size. `shot` adds
+`zoom/WIDTH/<page>-N.png` to the same folder; the next `layout` run clears them. A finding
 seen on several pages is printed once with a count.
 
 `serve` binds `127.0.0.1` only, builds with `base_url = http://localhost:PORT`, never

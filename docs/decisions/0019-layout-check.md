@@ -27,6 +27,13 @@ on when to run it: not all the time, but sometimes.
   resolver (base path and `404.html` as in `serve`). No build, no live mode in
   `serve`.
 - Widths: `--width`/`-w`, repeatable, default 375 px (a phone). Viewport height 800.
+- Small first, detail on demand. The user meant resolution as file size too: page
+  screenshots are scaled down (Pillow, already a dependency) to `--shot-width`,
+  400 px by default, and the report says which widths were scaled. Finding crops
+  stay at full size. `deedum shot PAGE` takes one full-size screenshot of a page,
+  an element (`--selector`, as printed in a finding) or a region (`--clip X,Y,W,H`
+  in page px), with `--scale` for pixel density. It writes to `zoom/` in the same
+  screenshot folder, numbered, never overwriting; the next `layout` run clears it.
 - Findings, from a script run in the page (`deedum/layout.js`):
   - **error** `overflow`: content bigger than its box while `overflow` is visible;
     only the innermost such element. A vertical spill under half the font size is

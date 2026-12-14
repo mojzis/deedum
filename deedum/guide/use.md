@@ -34,6 +34,11 @@ Configured here. Pick the way in that fits, take the first that applies.
      reports what the browser can see is wrong: text spilling out of its box, a page
      that scrolls sideways, text drawn over text, images, files or scripts that fail.
      Each finding has a cropped screenshot with the element outlined: look at it.
+     Page screenshots are kept small (scaled to 400 px wide, `--shot-width`) for an
+     overview; to look closer, `uv run deedum shot PAGE -w WIDTH` takes one at full
+     size: `-s SELECTOR` (copy it from a finding) for one element, `--clip X,Y,W,H`
+     for a region in page px, `--scale 2` for sharper text. Start small, zoom only
+     where something looks wrong.
      Needs `deedum[layout]` and `uv run playwright install chromium` once.
      When: after changing templates or CSS, after adding a new kind of page, block
      or wide content (tables, long URLs, code), and before a deploy that changes how

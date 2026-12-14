@@ -118,16 +118,17 @@ HTML and skips files that exist; `--overwrite` replaces them.
 
 - `deedum build [--out DIR] [--check]` builds the site and prints `pages`, `static` and `extras` lines
 - `deedum check [DIR] [--strict]` lints built HTML: links, leftover template syntax, head metadata
-- `deedum layout [DIR] [-w 375] [--only GLOB] [--shots DIR] [--strict]` opens the built pages in headless Chromium, saves screenshots and reports layout bugs
+- `deedum layout [DIR] [-w 375] [--only GLOB] [--shots DIR] [--shot-width 400] [--strict]` opens the built pages in headless Chromium, saves screenshots and reports layout bugs
+- `deedum shot PAGE [-w 375] [-s SELECTOR | --clip X,Y,W,H] [--scale 2]` takes one full-size screenshot of a page, element or region
 - `deedum extras DIR [--overwrite]` adds sitemap, robots, icons to a folder
 - `deedum init [DIR]` scaffolds config, home page, template override and Pages workflow
 - `deedum new COLLECTION TITLE [--slug S]` creates `content/COLLECTION/<slug>.md` with today's date
 - `deedum serve [--port N]` builds to temp folders, serves on `127.0.0.1` and rebuilds on change
 - `deedum guide [setup|use|tune]` prints instructions for an agent about to use deedum
 
-`build`, `check`, `extras`, `layout`, `new` and `serve` take `--config FILE`; `build`,
-`check` and `extras` also take `--base-url` and `--base-path`, `layout` takes
-`--base-path`.
+`build`, `check`, `extras`, `layout`, `shot`, `new` and `serve` take `--config FILE`; `build`,
+`check` and `extras` also take `--base-url` and `--base-path`, `layout` and `shot`
+take `--base-path`.
 
 ## Config reference
 
@@ -230,7 +231,9 @@ template of your own.
 - `layout` needs the optional extra and a browser: `uv add 'deedum[layout]'`, then
   `uv run playwright install chromium` once. It serves the built folder on
   `127.0.0.1`, opens each page at each width (375 px unless `-w` says otherwise) and
-  writes a full-page screenshot plus a cropped, outlined one per finding. Errors:
+  writes a full-page screenshot, scaled down to 400 px wide to stay cheap to look at,
+  plus a full-size cropped, outlined one per finding. `deedum shot` zooms in on
+  demand. Errors:
   content spilling out of a box, a page that scrolls sideways, broken images, failed
   requests to the site, script errors. Warnings: text over text, console errors,
   failed requests elsewhere. Overflow an element clips or scrolls is fine;

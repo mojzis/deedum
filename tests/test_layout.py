@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from typer.testing import CliRunner
 
 from deedum import ConfigError, DeedumError
@@ -17,11 +18,15 @@ from deedum.layout import (
     check_layout,
     chromium,
     clip,
+    page_rel,
     prepare_shots,
     shot_path,
+    shrink,
+    zoom,
 )
 
 ROOT = "/"
+HOME = ROOT  # the home page, as a page argument
 DEMO = "/demo/"
 STYLE = "<style>body{margin:0;font:16px/1.4 sans-serif}</style>"
 
@@ -262,3 +267,69 @@ def test_a_browser_that_cannot_start_names_what_to_install(
     with pytest.raises(DeedumError) as caught:
         check_layout(site, ROOT, shots=tmp_path / "s", browser=broken)
     assert caught.value.hint == "uv run playwright install chromium"
+
+
+def test_shrink_scales_wide_shots_down_and_leaves_narrow_ones(tmp_path: Path) -> None:
+    wide, narrow = tmp_path / "wide.png", tmp_path / "narrow.png"
+    Image.new("RGB", (1280, 640)).save(wide)
+    Image.new("RGB", (300, 900)).save(narrow)
+    shrink(wide, 400)
+    shrink(narrow, 400)
+    sizes = [Image.open(p).size for p in (wide, narrow)]
+    assert sizes == [(400, 200), (300, 900)]
+
+
+def test_overview_says_which_widths_are_scaled(tmp_path: Path) -> None:
+    report = LayoutReport(1, (375, 1280), tmp_path, shot_width=400)
+    assert report.overview == f"shots {tmp_path} (1280 px shown at 400 px)"
+    assert LayoutReport(1, (375,), tmp_path).overview == f"shots {tmp_path}"
+
+
+@pytest.mark.parametrize("given", ["about/", "/about/", "about", "about/index.html"])
+def test_page_rel_accepts_urls_and_files(site: Path, given: str) -> None:
+    put(site, "about/index.html", page("x"))
+    assert page_rel(site, given) == "about/index.html"
+
+
+def test_page_rel_refuses_a_page_that_is_not_built(site: Path) -> None:
+    put(site, "index.html", page("x"))
+    assert page_rel(site, HOME) == "index.html"
+    with pytest.raises(ConfigError, match="no page 'nope/'"):
+        page_rel(site, "nope/")
+
+
+@needs_browser
+def test_layout_scales_page_shots_to_the_shot_width(site: Path, tmp_path: Path) -> None:
+    put(site, "index.html", page("<p>hi</p>"))
+    run(site, tmp_path, widths=(1280,), shot_width=320)
+    assert Image.open(tmp_path / "shots" / "1280" / "index.png").width == 320
+
+
+@needs_browser
+def test_shot_zooms_on_an_element_region_or_page(site: Path, tmp_path: Path) -> None:
+    box = '<div id="card" style="width:150px;height:60px;margin:20px">card</div>'
+    put(site, "about/index.html", page(box))
+    shots = tmp_path / "shots"
+    element = zoom(site, ROOT, "about/", selector="#card", scale=2, shots=shots)
+    region = zoom(site, ROOT, "about/", region=(0, 0, 100, 50), shots=shots)
+    whole = zoom(site, ROOT, "about/index.html", width=500, shots=shots)
+    assert [Image.open(p).size for p in (element, region)] == [(300, 120), (100, 50)]
+    assert Image.open(whole).width == 500
+    assert (element.name, region.name) == ("index-1.png", "index-2.png")
+
+
+@needs_browser
+def test_shot_cli_refuses_an_unknown_selector(site: Path, tmp_path: Path) -> None:
+    put(site, "index.html", page("x"))
+    args = ["shot", HOME, "--dir", str(site), "--shots", str(tmp_path / "s")]
+    result = CliRunner().invoke(app, [*args, "-s", ".nope"])
+    assert (result.exit_code, "no element matches" in result.stderr) == (2, True)
+
+
+def test_shot_cli_checks_clip_and_selector(site: Path) -> None:
+    put(site, "index.html", page("x"))
+    base = ["shot", HOME, "--dir", str(site)]
+    bad_clip = CliRunner().invoke(app, [*base, "--clip", "1,2,3"])
+    both = CliRunner().invoke(app, [*base, "--clip", "0,0,1,1", "-s", "p"])
+    assert "X,Y,WIDTH,HEIGHT" in bad_clip.stderr
+    assert "not both" in both.stderr
