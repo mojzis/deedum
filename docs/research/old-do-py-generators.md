@@ -14,8 +14,8 @@ Read 2026-11-18: [svata](https://github.com/mojzis/svata),
   for item in sorted(glob, reverse=True):
       matter = frontmatter.load(item)
       data = dict(matter)
-      data["body"] = md(matter.content)
-      data["filename"] = pathlib.Path(item).stem
+      data['body'] = md(matter.content)
+      data['filename'] = pathlib.Path(item).stem
   ```
   lajf also took the title from the first `<h1>`, falling back to the file name.
 - One template per page into `public/<slug>.html`, then an index from the whole list. lajf passed every page to each page for a sidebar.
