@@ -67,6 +67,7 @@ touches the configured `out` folder, and ignores changes under dot-folders,
 
 - 0: ok
 - 1: content, render or app-hook failure; `check` or `layout` found errors;
+  `links --strict` found warnings;
   `layout` without Playwright or Chromium; `new` target exists;
   `serve` port in use
 - 2: config error: bad config, bad `app`, a refused output, extras or check folder,

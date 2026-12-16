@@ -25,6 +25,9 @@ is a client of the same API a hand-written build script uses.
 - **foreign**: `write_extras`, the engine of `deedum extras <dir>`.
 - **check**: `check_folder`, lints a built folder (links, leftover template syntax,
   head metadata); shares the HTML walk with `foreign`.
+- **links**: `link_graph`, the link graph of a built folder: body vs nav links, depth
+  from home, orphan/unreachable/deep/dead-end warnings, JSON and a standalone
+  `links.html` drawing (decision 0020).
 - **layout**: `check_layout` and `zoom` (`deedum shot`), render a built folder in headless Chromium
   (Playwright, the `layout` extra): screenshots per page and width, and the findings
   of `layout.js`, which runs in the page (decision 0019).
@@ -32,7 +35,7 @@ is a client of the same API a hand-written build script uses.
   tree; exclusive create, never through a symlink.
 - **serve**: builds into temp folders, serves the newest good build on `127.0.0.1`
   with stdlib `http.server`, rebuilds on `watchfiles` events.
-- **cli**: typer router (`build`, `check`, `layout`, `shot`, `extras`, `init`, `new`, `serve`, `guide`);
+- **cli**: typer router (`build`, `check`, `links`, `layout`, `shot`, `extras`, `init`, `new`, `serve`, `guide`);
   each command calls one function above. `deedum guide` prints the agent pages shipped
   in `deedum/guide/`.
 

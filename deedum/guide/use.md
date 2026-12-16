@@ -29,6 +29,14 @@ Configured here. Pick the way in that fits, take the first that applies.
      base path, leftover `{{`/`{%`, a missing title or canonical are errors (exit 1);
      a missing description or og:image are warnings (exit 0, `--strict` makes them
      exit 1). `deedum build --check` runs it after the build.
+   - `uv run deedum links [DIR]` maps which built page links to which. Links in
+     `<nav>`, and in a page-level `<header>`/`<footer>`, count as nav; all others as
+     body links. It prints a table (fewest body links in first: where linking is
+     thin) and warnings: orphan (nothing links here), unreachable from home, deep
+     (more than `--max-depth` 3 clicks), dead end (the body links nowhere). Noindex
+     pages are skipped. `--json` for the whole graph, `--html FILE` for a page that
+     draws it. When: after adding pages or sections, and when asked how a site
+     hangs together. Fix a warning with a link in the page text, not in the nav.
    - `uv run deedum layout [DIR]` opens every built page in headless Chromium at a
      phone width (375 px; add `-w 1280` for desktop), saves full-page screenshots and
      reports what the browser can see is wrong: text spilling out of its box, a page

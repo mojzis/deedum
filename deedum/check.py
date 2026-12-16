@@ -154,7 +154,7 @@ class _Scan(_Robots):
             self.leftovers.append((line, "in text"))
 
 
-class _Resolver:
+class Resolver:
     """Decides whether a link from a page lands on something in the folder."""
 
     def __init__(self, folder: Path, base_path: str) -> None:
@@ -164,6 +164,29 @@ class _Resolver:
 
     def problem(self, page: str, url: str) -> str | None:
         """Why ``url`` (found on ``page``) is broken, or None when it is fine."""
+        where = self._target(page, url)
+        if where is None or isinstance(where, str):
+            return where
+        target, folder_only = where
+        found = self._found(target, folder_only)
+        return None if found else f"{url.strip()} is missing"
+
+    def locate(self, page: str, url: str) -> str | None:
+        """The file ``url`` (found on ``page``) is served from, relative to the folder.
+
+        None for an external, fragment-only or broken link.
+        """
+        where = self._target(page, url)
+        if where is None or isinstance(where, str):
+            return None
+        target, folder_only = where
+        if not self._found(target, folder_only):
+            return None
+        index = _INDEX if target == "." else f"{target}/{_INDEX}"
+        return index if (self.folder / index).is_file() else target
+
+    def _target(self, page: str, url: str) -> tuple[str, bool] | str | None:
+        """``(target, folder_only)`` inside the folder, a problem, or None to skip."""
         url = url.strip()
         if not url or _SCHEME.match(url) or url.startswith(("//", "#")):
             return None
@@ -181,8 +204,7 @@ class _Resolver:
             target = posixpath.normpath(posixpath.join(posixpath.dirname(page), path))
         if target == ".." or target.startswith("../"):
             return f"{url} climbs above the site root"
-        found = self._found(target, folder_only)
-        return None if found else f"{url} is missing"
+        return target, folder_only
 
     def _found(self, target: str, folder_only: bool) -> bool:
         key = (target, folder_only)
@@ -200,7 +222,7 @@ class _Resolver:
         return (here / _INDEX).is_file() or (not folder_only and here.is_file())
 
 
-def _check_page(page: str, text: str, resolver: _Resolver) -> list[Finding]:
+def _check_page(page: str, text: str, resolver: Resolver) -> list[Finding]:
     scan = _Scan()
     scan.feed(text)
     scan.close()
@@ -237,7 +259,7 @@ def check_folder(folder: Path, base_path: str = "/") -> CheckReport:
     if ".git" in folder.resolve().parts or ".git" in folder.parts:
         msg = f"cannot check {str(folder)!r}: it is or is inside a .git folder"
         raise ConfigError(msg, hint="pass the folder your site was built into")
-    resolver = _Resolver(folder, base_path)
+    resolver = Resolver(folder, base_path)
     findings: list[Finding] = []
     pages = 0
     for rel, path in html_files(folder):

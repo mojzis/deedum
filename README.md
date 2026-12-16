@@ -118,6 +118,7 @@ HTML and skips files that exist; `--overwrite` replaces them.
 
 - `deedum build [--out DIR] [--check]` builds the site and prints `pages`, `static` and `extras` lines
 - `deedum check [DIR] [--strict]` lints built HTML: links, leftover template syntax, head metadata
+- `deedum links [DIR] [--json] [--html FILE] [--max-depth 3] [--strict]` maps which page links to which and warns about orphans, unreachable, deep pages and dead ends
 - `deedum layout [DIR] [-w 375] [--only GLOB] [--shots DIR] [--shot-width 400] [--strict]` opens the built pages in headless Chromium, saves screenshots and reports layout bugs
 - `deedum shot PAGE [-w 375] [-s SELECTOR | --clip X,Y,W,H] [--scale 2]` takes one full-size screenshot of a page, element or region
 - `deedum extras DIR [--overwrite]` adds sitemap, robots, icons to a folder
@@ -126,8 +127,8 @@ HTML and skips files that exist; `--overwrite` replaces them.
 - `deedum serve [--port N]` builds to temp folders, serves on `127.0.0.1` and rebuilds on change
 - `deedum guide [setup|use|tune]` prints instructions for an agent about to use deedum
 
-`build`, `check`, `extras`, `layout`, `shot`, `new` and `serve` take `--config FILE`; `build`,
-`check` and `extras` also take `--base-url` and `--base-path`, `layout` and `shot`
+`build`, `check`, `extras`, `links`, `layout`, `shot`, `new` and `serve` take `--config FILE`; `build`,
+`check` and `extras` also take `--base-url` and `--base-path`, `links`, `layout` and `shot`
 take `--base-path`.
 
 ## Config reference

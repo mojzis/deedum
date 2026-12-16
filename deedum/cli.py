@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -25,6 +26,7 @@ from deedum.layout import (
     check_layout,
     zoom,
 )
+from deedum.links import MAX_DEPTH, link_graph
 from deedum.scaffold import init_site, new_entry
 from deedum.serve import serve as run_server
 from deedum.site import Site, normalise_base_path
@@ -179,6 +181,47 @@ def check(
             site = _site(config, base_url, base_path)
             report = check_folder(folder or site.root / site.out, site.base_path)
         _report(report, strict=strict)
+
+
+@app.command()
+def links(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
+    folder: Annotated[
+        Path | None,
+        typer.Argument(help="A folder of built HTML; default is the configured out."),
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print the whole graph as JSON instead.")
+    ] = False,
+    html: Annotated[
+        Path | None,
+        typer.Option("--html", help="Also write a page drawing the graph here."),
+    ] = None,
+    max_depth: Annotated[
+        int,
+        typer.Option("--max-depth", min=1, help="Warn about pages more clicks away."),
+    ] = MAX_DEPTH,
+    config: Config = None,
+    base_path: BasePath = None,
+    strict: Annotated[bool, typer.Option("--strict", help="Warnings exit 1.")] = False,
+) -> None:
+    """Map which page links to which: orphans, dead ends, pages deep or out of reach."""
+    with _failures():
+        where, found = _built_folder(folder, config, base_path)
+        graph = link_graph(where, found, max_depth)
+        if html is not None:
+            html.write_text(graph.to_html(), encoding="utf-8")
+        if as_json:
+            typer.echo(json.dumps(graph.to_json(), indent=2, ensure_ascii=False))
+        else:
+            for line in graph.table():
+                _say(line)
+            for finding in graph.findings:
+                _say(str(finding))
+            if html is not None:
+                _say(f"graph {html}")
+            _say(graph.summary)
+        if strict and graph.findings:
+            raise typer.Exit(1)
 
 
 def _layout_report(report: LayoutReport, *, strict: bool) -> None:

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>deedum links</title>
+<style>
+  :root { --ink: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --warn: #c2410c; --bg: #fbfbfd; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg);
+         display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+  svg { width: 100%; height: 100vh; display: block; cursor: grab; }
+  aside { border-left: 1px solid var(--line); padding: 16px 18px; overflow: auto; background: #fff; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  h2 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  ul { margin: 0; padding-left: 18px; }
+  li { margin: 2px 0; }
+  a { color: inherit; }
+  .muted { color: var(--muted); }
+  .warn { color: var(--warn); }
+  label { display: block; margin: 4px 0; user-select: none; }
+  .node text { font-size: 11px; fill: var(--ink); cursor: pointer; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+  .node circle { stroke: #fff; stroke-width: 1.5px; cursor: pointer; }
+  .node.flagged circle { stroke: var(--warn); stroke-width: 3px; }
+  .node.picked circle { stroke: var(--ink); stroke-width: 3px; }
+  .edge { stroke: #8e8e93; stroke-opacity: .55; fill: none; }
+  .edge.nav { stroke-dasharray: 3 3; stroke-opacity: .25; }
+  .edge.hot { stroke: var(--ink); stroke-opacity: 1; stroke-width: 2px; }
+  .dim { opacity: .18; }
+</style>
+</head>
+<body>
+<svg id="graph"><defs><marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e8e93"/></marker></defs><g id="view"></g></svg>
+<aside id="side"></aside>
+<script>
+const DATA = /*DATA*/null;
+const SVG = "http://www.w3.org/2000/svg";
+const view = document.getElementById("view"), side = document.getElementById("side");
+const state = { nav: false, picked: null };
+const byUrl = new Map(DATA.pages.map((p) => [p.url, p]));
+const flags = new Map();
+for (const f of DATA.findings) (flags.get(f.page) || flags.set(f.page, []).get(f.page)).push(f.detail);
+const section = (url) => url.split("/").filter(Boolean)[0] || "home";
+const sections = [...new Set(DATA.pages.map((p) => section(p.url)))];
+const color = (url) => `hsl(${(sections.indexOf(section(url)) * 137.5) % 360} 55% 52%)`;
+const radius = (p) => (p.url === DATA.home ? 12 : 6 + 2.2 * Math.sqrt(p.in_body.length));
+
+// Positions: a simple force layout, settled before the first draw.
+const nodes = DATA.pages.map((p, i) => {
+  const a = (i / DATA.pages.length) * 2 * Math.PI;
+  return { p, x: 400 + 250 * Math.cos(a), y: 350 + 250 * Math.sin(a), vx: 0, vy: 0 };
+});
+const at = new Map(nodes.map((n) => [n.p.url, n]));
+const links = DATA.links.filter((l) => at.has(l.from) && at.has(l.to));
+function tick(alpha) {
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = nodes[i], b = nodes[j];
+    let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy || 1;
+    const f = (6000 / d2) * alpha, d = Math.sqrt(d2);
+    a.vx -= (dx / d) * f; a.vy -= (dy / d) * f; b.vx += (dx / d) * f; b.vy += (dy / d) * f;
+  }
+  for (const l of links) {
+    if (l.kind === "nav" && !state.nav) continue;
+    const a = at.get(l.from), b = at.get(l.to);
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const f = ((d - 110) / d) * 0.04 * alpha * (l.kind === "nav" ? 0.2 : 1);
+    a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
+  }
+  for (const n of nodes) {
+    n.vx += (400 - n.x) * 0.004 * alpha; n.vy += (350 - n.y) * 0.004 * alpha;
+    if (n === dragging) { n.vx = n.vy = 0; continue; }
+    n.x += n.vx; n.y += n.vy; n.vx *= 0.6; n.vy *= 0.6;
+  }
+}
+let dragging = null, moved = false;
+const settle = (rounds) => { for (let k = rounds; k > 0; k--) tick(Math.min(1, k / rounds + 0.1)); };
+settle(400);
+
+function el(name, attrs, parent) {
+  const e = document.createElementNS(SVG, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const edges = links.map((l) => {
+  const e = el("path", { class: `edge ${l.kind}`, "marker-end": "url(#arrow)" }, view);
+  return { l, e };
+});
+const drawn = nodes.map((n) => {
+  const g = el("g", { class: "node" + (flags.has(n.p.url) ? " flagged" : "") }, view);
+  el("circle", { r: radius(n.p), fill: color(n.p.url) }, g);
+  const t = el("text", { x: radius(n.p) + 4, y: 4 }, g);
+  t.textContent = n.p.url;
+  g.addEventListener("pointerdown", (ev) => { dragging = n; moved = false; ev.stopPropagation(); });
+  g.addEventListener("click", (ev) => { ev.stopPropagation(); if (!moved) pick(n.p.url); });
+  return { n, g };
+});
+
+function draw() {
+  const hot = state.picked;
+  for (const { l, e } of edges) {
+    const show = l.kind === "body" || state.nav;
+    e.style.display = show ? "" : "none";
+    if (!show) continue;
+    const a = at.get(l.from), b = at.get(l.to);
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const r = radius(b.p) + 2;
+    e.setAttribute("d", `M${a.x},${a.y} L${b.x - (dx / d) * r},${b.y - (dy / d) * r}`);
+    e.classList.toggle("hot", !!hot && (l.from === hot || l.to === hot));
+    e.classList.toggle("dim", !!hot && l.from !== hot && l.to !== hot);
+  }
+  const near = new Set(hot ? [hot, ...links.filter((l) => (l.kind === "body" || state.nav) && (l.from === hot || l.to === hot)).flatMap((l) => [l.from, l.to])] : []);
+  for (const { n, g } of drawn) {
+    g.setAttribute("transform", `translate(${n.x},${n.y})`);
+    g.classList.toggle("picked", n.p.url === hot);
+    g.classList.toggle("dim", !!hot && !near.has(n.p.url));
+  }
+}
+
+// Pan, zoom and drag.
+const svg = document.getElementById("graph");
+let pan = { x: 0, y: 0, k: 1 }, panning = null;
+const place = () => view.setAttribute("transform", `translate(${pan.x},${pan.y}) scale(${pan.k})`);
+svg.addEventListener("pointerdown", (ev) => { if (!dragging) panning = { x: ev.clientX - pan.x, y: ev.clientY - pan.y }; });
+svg.addEventListener("pointermove", (ev) => {
+  if (dragging) {
+    const box = svg.getBoundingClientRect();
+    dragging.x = (ev.clientX - box.left - pan.x) / pan.k; dragging.y = (ev.clientY - box.top - pan.y) / pan.k;
+    moved = true; tick(0.3); draw();
+  } else if (panning) { pan.x = ev.clientX - panning.x; pan.y = ev.clientY - panning.y; place(); }
+});
+addEventListener("pointerup", () => { dragging = null; panning = null; });
+svg.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const box = svg.getBoundingClientRect(), k = Math.min(4, Math.max(0.2, pan.k * Math.exp(-ev.deltaY / 500)));
+  const mx = ev.clientX - box.left, my = ev.clientY - box.top;
+  pan.x = mx - ((mx - pan.x) * k) / pan.k; pan.y = my - ((my - pan.y) * k) / pan.k; pan.k = k; place();
+}, { passive: false });
+svg.addEventListener("click", (ev) => { if (ev.target === svg) pick(null); });
+function fit() {
+  const box = svg.getBoundingClientRect(), pad = 60;
+  const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) + 120, y0 = Math.min(...ys), y1 = Math.max(...ys);
+  pan.k = Math.min(2, (box.width - 2 * pad) / (x1 - x0 || 1), (box.height - 2 * pad) / (y1 - y0 || 1));
+  pan.x = (box.width - (x1 - x0) * pan.k) / 2 - x0 * pan.k;
+  pan.y = (box.height - (y1 - y0) * pan.k) / 2 - y0 * pan.k;
+  place();
+}
+
+// Side panel.
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const list = (urls) => urls.length ? `<ul>${urls.map((u) => `<li><a href="#" data-url="${esc(u)}">${esc(u)}</a></li>`).join("")}</ul>` : `<p class="muted">none</p>`;
+function pick(url) {
+  state.picked = url;
+  const p = url && byUrl.get(url);
+  const total = DATA.links.filter((l) => l.kind === "body").length;
+  side.innerHTML = `
+    <h1>Link graph</h1>
+    <p class="muted">${DATA.pages.length} pages, ${total} body links, ${DATA.findings.length} warnings.
+      Circle size: body links in. Colour: section. Red ring: a warning.</p>
+    <label><input type="checkbox" id="nav" ${state.nav ? "checked" : ""}> show nav, header and footer links</label>
+    ${p ? `
+      <h2>Page</h2>
+      <p><strong>${esc(p.title || p.url)}</strong><br><a href="${esc(p.url)}" target="_blank">${esc(p.url)}</a><br>
+      <span class="muted">${p.depth === null ? "unreachable from home" : `${p.depth} clicks from home`}${p.noindex ? ", noindex" : ""}</span></p>
+      ${(flags.get(p.url) || []).map((f) => `<p class="warn">${esc(f)}</p>`).join("")}
+      <h2>Body links in (${p.in_body.length})</h2>${list(p.in_body)}
+      <h2>Body links out (${p.out_body.length})</h2>${list(p.out_body)}
+      <h2>Nav links in (${p.in_nav.length})</h2>${list(p.in_nav)}
+    ` : `
+      <h2>Warnings</h2>
+      ${DATA.findings.length ? `<ul>${DATA.findings.map((f) => `<li><a href="#" data-url="${esc(f.page)}">${esc(f.page)}</a> <span class="warn">${esc(f.detail)}</span></li>`).join("")}</ul>` : `<p class="muted">none</p>`}
+      <h2>Fewest body links in</h2>
+      ${list([...DATA.pages].sort((a, b) => a.in_body.length - b.in_body.length).slice(0, 10).map((p) => p.url))}
+      <p class="muted">Click a page to see its links.</p>
+    `}`;
+  side.querySelector("#nav").addEventListener("change", (ev) => { state.nav = ev.target.checked; settle(150); draw(); });
+  side.querySelectorAll("[data-url]").forEach((a) => a.addEventListener("click", (ev) => { ev.preventDefault(); pick(a.dataset.url); }));
+  draw();
+}
+pick(null);
+fit();
+</script>
+</body>
+</html>
