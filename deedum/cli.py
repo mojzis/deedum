@@ -24,6 +24,7 @@ from deedum.layout import (
     SHOT_WIDTH,
     LayoutReport,
     check_layout,
+    shoot_image,
     zoom,
 )
 from deedum.links import MAX_DEPTH, link_graph
@@ -316,15 +317,23 @@ def _region(text: str | None) -> tuple[float, float, float, float] | None:
 @app.command()
 def shot(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
     page: Annotated[
-        str, typer.Argument(help="A built page: about/, or about/index.html.")
-    ],
+        str | None,
+        typer.Argument(help="A built page: about/, or about/index.html."),
+    ] = None,
     folder: Annotated[
         Path | None,
         typer.Option("--dir", help="The built folder; default is the configured out."),
     ] = None,
     width: Annotated[
-        int, typer.Option("--width", "-w", min=200, max=4000, help="Viewport width.")
-    ] = DEFAULT_WIDTHS[0],
+        list[int] | None,
+        typer.Option(
+            "--width",
+            "-w",
+            min=200,
+            max=4000,
+            help="Viewport width, repeatable; default 375 (a phone).",
+        ),
+    ] = None,
     selector: Annotated[
         str | None,
         typer.Option("--selector", "-s", help="Only this element (CSS selector)."),
@@ -332,6 +341,13 @@ def shot(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
     clip: Annotated[
         str | None,
         typer.Option("--clip", help="Only this region: X,Y,WIDTH,HEIGHT in page px."),
+    ] = None,
+    image: Annotated[
+        str | None,
+        typer.Option(
+            "--image",
+            help="Instead of PAGE: every place this image is shown, on every page.",
+        ),
     ] = None,
     scale: Annotated[
         float,
@@ -341,24 +357,46 @@ def shot(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
     config: Config = None,
     base_path: BasePath = None,
 ) -> None:
-    """Screenshot one page, element or region at full size, to look closer."""
+    """Screenshot one page, element or region at full size, or every use of an image."""
     with _failures():
         if selector and clip:
             msg = "pass --selector or --clip, not both"
             raise ConfigError(msg)
+        if (page is None) == (image is None):
+            msg = "pass a PAGE or --image, one of them"
+            raise ConfigError(msg)
+        if image and (selector or clip):
+            msg = "--image finds its own elements: drop --selector and --clip"
+            raise ConfigError(msg)
         where, found = _built_folder(folder, config, base_path)
-        path = zoom(
-            where,
-            found,
-            page,
-            width=width,
-            selector=selector,
-            region=_region(clip),
-            scale=scale,
-            shots=shots,
-            complain=_complain,
-        )
-        _say(f"shot {path}")
+        widths = tuple(width or DEFAULT_WIDTHS)
+        if image:
+            paths = shoot_image(
+                where,
+                found,
+                image,
+                widths=widths,
+                scale=scale,
+                shots=shots,
+                complain=_complain,
+            )
+        else:
+            paths = [
+                zoom(
+                    where,
+                    found,
+                    page or "",
+                    width=one,
+                    selector=selector,
+                    region=_region(clip),
+                    scale=scale,
+                    shots=shots,
+                    complain=_complain,
+                )
+                for one in widths
+            ]
+        for path in paths:
+            _say(f"shot {path}")
 
 
 @app.command()

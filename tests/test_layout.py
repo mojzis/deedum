@@ -20,6 +20,7 @@ from deedum.layout import (
     clip,
     page_rel,
     prepare_shots,
+    shoot_image,
     shot_path,
     shrink,
     zoom,
@@ -333,3 +334,105 @@ def test_shot_cli_checks_clip_and_selector(site: Path) -> None:
     both = CliRunner().invoke(app, [*base, "--clip", "0,0,1,1", "-s", "p"])
     assert "X,Y,WIDTH,HEIGHT" in bad_clip.stderr
     assert "not both" in both.stderr
+
+
+def png(folder: Path, rel: str, size: tuple[int, int]) -> None:
+    path = folder / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", size, (120, 160, 90)).save(path)
+
+
+@needs_browser
+def test_a_small_photo_blown_up_is_an_upscaled_image(
+    site: Path, tmp_path: Path
+) -> None:
+    png(site, "small.png", (200, 100))
+    png(site, "big.png", (1600, 800))
+    body = (
+        '<img src="/small.png" style="width:800px;height:400px">'
+        '<img src="/big.png" style="width:800px;height:400px">'
+    )
+    put(site, "index.html", page(body))
+    report = run(site, tmp_path, widths=(1280,))
+    found = [(f.kind, f.detail.split(":")[0]) for f in report.findings]
+    assert found == [("upscaled-image", "/small.png")]
+    assert report.findings[0].level == "warning"
+    assert "4.0x enlarged" in report.findings[0].detail
+    assert Path(report.findings[0].shot).is_file()
+
+
+@needs_browser
+def test_a_wide_band_of_a_tall_photo_is_a_cropped_image(
+    site: Path, tmp_path: Path
+) -> None:
+    png(site, "tall.png", (1600, 1600))
+    png(site, "wide.png", (2400, 800))
+    hero = "height:300px;background:center/cover no-repeat url('/{}')"
+    body = (
+        f'<div class="hero" style="{hero.format("tall.png")}"></div>'
+        f'<div class="wide" style="{hero.format("wide.png")}"></div>'
+    )
+    put(site, "index.html", page(body))
+    report = run(site, tmp_path, widths=(1200,))
+    found = [(f.kind, f.selector) for f in report.findings]
+    assert found == [("cropped-image", "body > div.hero:nth-of-type(1)")]
+    assert "shows 25% of the 1600x1600 px image" in report.findings[0].detail
+
+
+@needs_browser
+def test_icons_svgs_and_tiled_backgrounds_are_not_photos(
+    site: Path, tmp_path: Path
+) -> None:
+    png(site, "dot.png", (8, 8))
+    put(
+        site,
+        "logo.svg",
+        '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>',
+    )
+    body = (
+        '<img src="/dot.png" style="width:32px;height:32px">'
+        '<img src="/logo.svg" style="width:400px;height:400px">'
+        "<div style=\"height:200px;background:url('/dot.png')\"></div>"
+        '<img data-deedum-ignore src="/dot.png" style="width:300px;height:300px">'
+    )
+    put(site, "index.html", page(body))
+    assert run(site, tmp_path, widths=(1280,)).findings == []
+
+
+@needs_browser
+def test_shot_image_shoots_every_use_on_every_page_and_width(
+    site: Path, tmp_path: Path
+) -> None:
+    png(site, "images/horse.png", (900, 600))
+    style = "height:200px;background:center/cover url('/images/horse.png')"
+    hero = f'<div style="{style}"></div>'
+    card = '<img src="/images/horse.png" style="width:300px">'
+    put(site, "index.html", page(card))
+    put(site, "about/index.html", page(hero + card))
+    put(site, "contact/index.html", page("<p>no horse</p>"))
+    paths = shoot_image(
+        site, ROOT, "horse.png", widths=(1280, 375), shots=tmp_path / "shots"
+    )
+    names = [p.relative_to(tmp_path / "shots").as_posix() for p in paths]
+    assert names == [
+        "zoom/375/index-1.png",
+        "zoom/375/about/index-1.png",
+        "zoom/375/about/index-2.png",
+        "zoom/1280/index-1.png",
+        "zoom/1280/about/index-1.png",
+        "zoom/1280/about/index-2.png",
+    ]
+    assert Image.open(paths[1]).size == (375, 200)
+
+
+def test_shot_cli_takes_a_page_or_an_image(site: Path, tmp_path: Path) -> None:
+    put(site, "index.html", page("x"))
+    base = ["shot", "--dir", str(site)]
+    neither = CliRunner().invoke(app, base)
+    both = CliRunner().invoke(app, [*base, HOME, "--image", "a.jpg"])
+    image_and_selector = CliRunner().invoke(app, [*base, "--image", "a.jpg", "-s", "p"])
+    unused = CliRunner().invoke(app, [*base, "--image", "nowhere.jpg"])
+    assert "one of them" in neither.stderr
+    assert "one of them" in both.stderr
+    assert "drop --selector" in image_and_selector.stderr
+    assert "no page" in unused.stderr

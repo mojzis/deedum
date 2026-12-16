@@ -120,7 +120,7 @@ HTML and skips files that exist; `--overwrite` replaces them.
 - `deedum check [DIR] [--strict]` lints built HTML: links, leftover template syntax, head metadata
 - `deedum links [DIR] [--json] [--html FILE] [--max-depth 3] [--strict]` maps which page links to which and warns about orphans, unreachable, deep pages and dead ends
 - `deedum layout [DIR] [-w 375] [--only GLOB] [--shots DIR] [--shot-width 400] [--strict]` opens the built pages in headless Chromium, saves screenshots and reports layout bugs
-- `deedum shot PAGE [-w 375] [-s SELECTOR | --clip X,Y,W,H] [--scale 2]` takes one full-size screenshot of a page, element or region
+- `deedum shot PAGE [-w 375] [-s SELECTOR | --clip X,Y,W,H] [--scale 2]` takes one full-size screenshot of a page, element or region; `deedum shot --image NAME [-w 375 -w 1440]` shoots every place an image is shown, on every page and width
 - `deedum extras DIR [--overwrite]` adds sitemap, robots, icons to a folder
 - `deedum init [DIR]` scaffolds config, home page, template override and Pages workflow
 - `deedum new COLLECTION TITLE [--slug S]` creates `content/COLLECTION/<slug>.md` with today's date
@@ -237,7 +237,8 @@ template of your own.
   demand. Errors:
   content spilling out of a box, a page that scrolls sideways, broken images, failed
   requests to the site, script errors. Warnings: text over text, console errors,
-  failed requests elsewhere. Overflow an element clips or scrolls is fine;
+  failed requests elsewhere, a photo shown more than 1.25x bigger than its file
+  (blurry), a cover crop showing under half of a photo. Overflow an element clips or scrolls is fine;
   `data-deedum-ignore` skips an element and its children. Run it after template or
   CSS changes and before a deploy that changes the look, not after every edit.
 - `serve` rebuilds on any change inside the site root. A file written inside the root
