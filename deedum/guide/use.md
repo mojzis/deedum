@@ -29,6 +29,23 @@ Configured here. Pick the way in that fits, take the first that applies.
      base path, leftover `{{`/`{%`, a missing title or canonical are errors (exit 1);
      a missing description or og:image are warnings (exit 0, `--strict` makes them
      exit 1). `deedum build --check` runs it after the build.
+   - `uv run deedum layout [DIR]` opens every built page in headless Chromium at a
+     phone width (375 px; add `-w 1280` for desktop), saves full-page screenshots and
+     reports what the browser can see is wrong: text spilling out of its box, a page
+     that scrolls sideways, text drawn over text, images, files or scripts that fail.
+     Each finding has a cropped screenshot with the element outlined: look at it.
+     Page screenshots are kept small (scaled to 400 px wide, `--shot-width`) for an
+     overview; to look closer, `uv run deedum shot PAGE -w WIDTH` takes one at full
+     size: `-s SELECTOR` (copy it from a finding) for one element, `--clip X,Y,W,H`
+     for a region in page px, `--scale 2` for sharper text. Start small, zoom only
+     where something looks wrong.
+     Needs `deedum[layout]` and `uv run playwright install chromium` once.
+     When: after changing templates or CSS, after adding a new kind of page, block
+     or wide content (tables, long URLs, code), and before a deploy that changes how
+     the site looks. Not after every content edit and not in a commit hook: it takes
+     a few seconds a page-width. `--only 'blog/*'` narrows it to the pages you touched.
+     A finding that is on purpose gets `data-deedum-ignore` on its element; a real one
+     gets fixed in the CSS.
    - `uv run deedum init` scaffolds a new site, including a GitHub Pages workflow.
    - A slide deck is a page with `template: slides.html`: a `---` line (blank line
      before it) starts a slide, a paragraph starting `Note:` starts speaker notes.
@@ -47,6 +64,8 @@ Do not:
 - pass `--strict` to make `check` pass: fix the warning (add a description or an
   `image`) instead.
 - pass `--overwrite` to `extras` without reading what it lists as skipped.
+- add `data-deedum-ignore` to make `layout` pass: open the crop first; only overflow
+  that is meant (a decoration, a peeking carousel) gets ignored.
 
 Exit codes, every config key and the template names: `uv run deedum guide tune`.
 

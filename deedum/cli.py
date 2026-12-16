@@ -18,6 +18,13 @@ from deedum.check import CheckReport, check_folder
 from deedum.config import DEEDUM_TOML, PYPROJECT, has_pyproject_table, load_site
 from deedum.errors import ConfigError, DeedumError
 from deedum.foreign import write_extras
+from deedum.layout import (
+    DEFAULT_WIDTHS,
+    SHOT_WIDTH,
+    LayoutReport,
+    check_layout,
+    zoom,
+)
 from deedum.scaffold import init_site, new_entry
 from deedum.serve import serve as run_server
 from deedum.site import Site, normalise_base_path
@@ -46,6 +53,10 @@ BaseUrl = Annotated[
 BasePath = Annotated[
     str | None,
     typer.Option("--base-path", help="Overrides DEEDUM_BASE_PATH and the config."),
+]
+Shots = Annotated[
+    Path | None,
+    typer.Option("--shots", help="Screenshot folder; default is a temp folder."),
 ]
 
 
@@ -168,6 +179,143 @@ def check(
             site = _site(config, base_url, base_path)
             report = check_folder(folder or site.root / site.out, site.base_path)
         _report(report, strict=strict)
+
+
+def _layout_report(report: LayoutReport, *, strict: bool) -> None:
+    """Print the findings, the screenshot folder and the summary; exit like check."""
+    for line in report.lines:
+        _say(line)
+    _say(report.overview)
+    _say(report.summary)
+    if report.errors or (strict and report.warnings):
+        raise typer.Exit(1)
+
+
+@app.command()
+def layout(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
+    folder: Annotated[
+        Path | None,
+        typer.Argument(help="A folder of built HTML; default is the configured out."),
+    ] = None,
+    width: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--width",
+            "-w",
+            min=200,
+            max=4000,
+            help="Viewport width in px, repeatable; default 375 (a phone).",
+        ),
+    ] = None,
+    only: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--only", help="Only pages matching this glob, e.g. 'blog/*'; repeatable."
+        ),
+    ] = None,
+    shots: Shots = None,
+    shot_width: Annotated[
+        int,
+        typer.Option(
+            "--shot-width",
+            min=100,
+            max=4000,
+            help="Page screenshots are scaled down to this width; crops are not. "
+            "Zoom in with `deedum shot`.",
+        ),
+    ] = SHOT_WIDTH,
+    config: Config = None,
+    base_path: BasePath = None,
+    strict: Annotated[
+        bool, typer.Option("--strict", help="Warnings exit 1 too.")
+    ] = False,
+) -> None:
+    """Render built pages in headless Chromium: screenshots and layout bugs."""
+    with _failures():
+        where, found = _built_folder(folder, config, base_path)
+        report = check_layout(
+            where,
+            found,
+            widths=tuple(width or DEFAULT_WIDTHS),
+            shots=shots,
+            only=only,
+            shot_width=shot_width,
+            complain=_complain,
+        )
+        _layout_report(report, strict=strict)
+
+
+def _built_folder(
+    folder: Path | None, config: Path | None, base_path: str | None
+) -> tuple[Path, str]:
+    """The built folder and its base path, from the arguments or the config."""
+    if folder is not None and not _configured(config):
+        return folder, normalise_base_path(base_path or "/")
+    site = _site(config, None, base_path)
+    return folder or site.root / site.out, site.base_path
+
+
+def _region(text: str | None) -> tuple[float, float, float, float] | None:
+    if text is None:
+        return None
+    parts = text.split(",")
+    try:
+        x, y, w, h = (float(p) for p in parts)
+    except ValueError:
+        msg = f"--clip must be X,Y,WIDTH,HEIGHT in page px, got {text!r}"
+        raise ConfigError(msg) from None
+    if w <= 0 or h <= 0:
+        msg = f"--clip needs a positive width and height, got {text!r}"
+        raise ConfigError(msg)
+    return x, y, w, h
+
+
+@app.command()
+def shot(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
+    page: Annotated[
+        str, typer.Argument(help="A built page: about/, or about/index.html.")
+    ],
+    folder: Annotated[
+        Path | None,
+        typer.Option("--dir", help="The built folder; default is the configured out."),
+    ] = None,
+    width: Annotated[
+        int, typer.Option("--width", "-w", min=200, max=4000, help="Viewport width.")
+    ] = DEFAULT_WIDTHS[0],
+    selector: Annotated[
+        str | None,
+        typer.Option("--selector", "-s", help="Only this element (CSS selector)."),
+    ] = None,
+    clip: Annotated[
+        str | None,
+        typer.Option("--clip", help="Only this region: X,Y,WIDTH,HEIGHT in page px."),
+    ] = None,
+    scale: Annotated[
+        float,
+        typer.Option("--scale", min=1, max=4, help="Pixel density; 2 is sharper."),
+    ] = 1,
+    shots: Shots = None,
+    config: Config = None,
+    base_path: BasePath = None,
+) -> None:
+    """Screenshot one page, element or region at full size, to look closer."""
+    with _failures():
+        if selector and clip:
+            msg = "pass --selector or --clip, not both"
+            raise ConfigError(msg)
+        where, found = _built_folder(folder, config, base_path)
+        path = zoom(
+            where,
+            found,
+            page,
+            width=width,
+            selector=selector,
+            region=_region(clip),
+            scale=scale,
+            shots=shots,
+            complain=_complain,
+        )
+        _say(f"shot {path}")
 
 
 @app.command()

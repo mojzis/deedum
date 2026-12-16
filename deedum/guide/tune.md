@@ -35,6 +35,8 @@ Precedence: flag, then `DEEDUM_BASE_URL` / `DEEDUM_BASE_PATH`, then the file.
 | --- | --- |
 | `deedum build` | build the site; `--check` lints the output afterwards |
 | `deedum check [DIR]` | lint built HTML; `--strict` fails on warnings too |
+| `deedum layout [DIR]` | render built pages in Chromium: screenshots and layout bugs; `-w` widths, `--only` globs, `--shots` folder, `--shot-width` (400), `--strict` |
+| `deedum shot PAGE` | screenshot one page at full size: `-s` element, `--clip X,Y,W,H` region, `--scale 2`, `-w` width |
 | `deedum extras DIR` | add sitemap, robots, icons to a folder something else built |
 | `deedum init [DIR]` | scaffold config, home page, template override, Pages workflow |
 | `deedum new COLLECTION TITLE` | create a content entry; `--slug` overrides the file name |
@@ -46,6 +48,17 @@ leftover `{{` or `{%`, a missing or empty `<title>`, a missing canonical. Warnin
 a missing meta description and a missing `og:image`. Pages with a robots noindex meta
 get no metadata findings. Own-origin absolute URLs are not checked.
 
+`layout` levels: errors are content spilling out of a box whose overflow is visible,
+a page wider than the viewport, a broken image, a failed request to the site itself
+and a script error. Warnings are text over text, console errors and failed requests
+to other sites. Elements inside `data-deedum-ignore` are skipped, and so is overflow
+an element clips or scrolls. Screenshots go to a temp folder per site (or `--shots`,
+which must be new, empty or made by deedum, since it is cleared each run):
+`WIDTH/<page>.png` for the whole page, scaled down to `--shot-width` (the report
+says when), `WIDTH/<page>-N.png` for finding N at full size. `shot` adds
+`zoom/WIDTH/<page>-N.png` to the same folder; the next `layout` run clears them. A finding
+seen on several pages is printed once with a count.
+
 `serve` binds `127.0.0.1` only, builds with `base_url = http://localhost:PORT`, never
 touches the configured `out` folder, and ignores changes under dot-folders,
 `__pycache__`, `node_modules`, `out` and `*~` files.
@@ -53,7 +66,8 @@ touches the configured `out` folder, and ignores changes under dot-folders,
 ## Exit codes
 
 - 0: ok
-- 1: content, render or app-hook failure; `check` found errors; `new` target exists;
+- 1: content, render or app-hook failure; `check` or `layout` found errors;
+  `layout` without Playwright or Chromium; `new` target exists;
   `serve` port in use
 - 2: config error: bad config, bad `app`, a refused output, extras or check folder,
   a bad collection or slug for `new`
@@ -80,6 +94,8 @@ the `builtin/` prefix.
 - `extras` refuses a symlinked or `.git` folder and any symlinked target.
 - `init` and `new` never overwrite, delete or write through a symlink.
 - `check` never follows symlinks.
+- `layout` serves the folder on 127.0.0.1 only. Pages load what they link to,
+  external fonts and scripts included, so it needs the network for those.
 - `check DIR` with no config uses `--base-path` or `/` and ignores `DEEDUM_BASE_PATH`; with a config, env and flags apply as in `build`.
 - `check`'s page count includes `404.html`; it is linted for links but exempt from metadata rules.
 - `extras` scans only lowercase `*.html`; `.HTML` files are not listed in the sitemap.
