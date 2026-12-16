@@ -422,6 +422,72 @@ def zoom(  # noqa: PLR0913 -- every option of the command
     return path
 
 
+_MARK_USES = """name => {
+  const uses = [];
+  for (const el of document.body.querySelectorAll("*")) {
+    const url = el instanceof HTMLImageElement ? (el.currentSrc || el.src) : "";
+    const bg = getComputedStyle(el).backgroundImage;
+    if (url.includes(name) || bg.includes(name)) {
+      el.setAttribute("data-deedum-use", String(uses.length));
+      uses.push(el.localName);
+    }
+  }
+  return uses.length;
+}"""
+
+
+def pages_using(folder: Path, name: str) -> list[str]:
+    """Built pages whose HTML names ``name`` (an image file name or path part)."""
+    return [
+        rel
+        for rel, path in html_files(folder)
+        if name in path.read_text(encoding="utf-8", errors="replace")
+    ]
+
+
+def shoot_image(  # noqa: PLR0913 -- every option of the command
+    folder: Path,
+    base_path: str,
+    name: str,
+    *,
+    widths: tuple[int, ...] = DEFAULT_WIDTHS,
+    scale: float = 1,
+    shots: Path | None = None,
+    complain: Callable[[str], None] = print,
+    browser: Callable[[], Any] = chromium,
+) -> list[Path]:
+    """Screenshot every element showing image ``name``, on every page, at each width.
+
+    An element shows it as an ``<img>`` or as a CSS background. Pages are found by
+    their HTML naming ``name``, so an image set only in a stylesheet is not found.
+    """
+    _built(folder)
+    rels = pages_using(folder, name)
+    if not rels:
+        msg = f"no page in {folder} uses {name!r}"
+        raise ConfigError(msg, hint="pass the image's file name, e.g. hero.jpg")
+    shots = (shots or default_shots(folder)).absolute()
+    _own(shots)
+    paths: list[Path] = []
+    with browser() as chrome, serving(folder, base_path, complain) as address:
+        run = _Run(address, shots, "", SHOT_WIDTH)
+        for width in sorted(set(widths)):
+            for rel in rels:
+                view = _open(chrome, width, scale)
+                try:
+                    _load(view, run, rel)
+                    count = view.evaluate(_MARK_USES, name)
+                    for number in range(count):
+                        path = zoom_path(shots, width, rel)
+                        used = view.locator(f'[data-deedum-use="{number}"]')
+                        used.scroll_into_view_if_needed()
+                        used.screenshot(path=path)
+                        paths.append(path)
+                finally:
+                    view.context.close()
+    return paths
+
+
 def _clip(box: dict[str, float]) -> Clip:
     return {
         "x": box["x"],

@@ -40,13 +40,18 @@ Configured here. Pick the way in that fits, take the first that applies.
    - `uv run deedum layout [DIR]` opens every built page in headless Chromium at a
      phone width (375 px; add `-w 1280` for desktop), saves full-page screenshots and
      reports what the browser can see is wrong: text spilling out of its box, a page
-     that scrolls sideways, text drawn over text, images, files or scripts that fail.
+     that scrolls sideways, text drawn over text, images, files or scripts that fail,
+     photos shown bigger than their file (blurry) or cover-cropped to under half.
      Each finding has a cropped screenshot with the element outlined: look at it.
      Page screenshots are kept small (scaled to 400 px wide, `--shot-width`) for an
      overview; to look closer, `uv run deedum shot PAGE -w WIDTH` takes one at full
      size: `-s SELECTOR` (copy it from a finding) for one element, `--clip X,Y,W,H`
      for a region in page px, `--scale 2` for sharper text. Start small, zoom only
      where something looks wrong.
+     After putting a photo on a page, look at it where it is shown, on a phone and a
+     desktop: `uv run deedum shot --image NAME -w 375 -w 1440` shoots every place it
+     appears. Check the subject is in frame (faces, heads not cut off) and it is sharp;
+     a crop that works on one width can fail on the other.
      Needs `deedum[layout]` and `uv run playwright install chromium` once.
      When: after changing templates or CSS, after adding a new kind of page, block
      or wide content (tables, long URLs, code), and before a deploy that changes how

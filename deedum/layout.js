@@ -1,10 +1,13 @@
 // Run in the page by deedum layout (decision 0019). Returns a list of findings:
 // {kind, level, selector, detail, box: {x, y, width, height} in page coordinates}.
 // Marks each finding's element with data-deedum-finding="<index>" for the crop.
-() => {
+async () => {
   const TOLERANCE = 1;
   const MIN_OVERLAP = 4;
   const MAX_CULPRITS = 3;
+  const UPSCALE = 1.25; // shown this many times bigger than the file: blurry
+  const MIN_SHOWN = 0.5; // a cover crop showing less than this share of the image
+  const MIN_SIDE = 48; // smaller boxes are icons, not photos
   const width = window.innerWidth;
   const findings = [];
 
@@ -189,6 +192,63 @@
       detail: `image did not load: ${img.getAttribute("src") || img.currentSrc}`,
       box: pageBox(img.getBoundingClientRect()),
     });
+  }
+
+  // 5. Photos shown bigger than their file, or cover-cropped to a small part of it.
+  // Measured in CSS px; a 2x screen needs twice the file to look sharp.
+  const size = (url) =>
+    new Promise((resolve) => {
+      const probe = new Image();
+      probe.onload = () => resolve([probe.naturalWidth, probe.naturalHeight]);
+      probe.onerror = () => resolve(null);
+      probe.src = url;
+    });
+  const vector = (url) => /\.svg(\?|#|$)/i.test(url) || url.startsWith("data:image/svg");
+  const pictures = [];
+  for (const img of document.images) {
+    const url = img.currentSrc || img.src;
+    if (ignored(img) || !shown(img) || !img.naturalWidth || !url || vector(url)) continue;
+    const fit = getComputedStyle(img).objectFit;
+    const mode = fit === "cover" ? "cover" : fit === "none" ? "none" : ["contain", "scale-down"].includes(fit) ? "contain" : "fill";
+    pictures.push({ el: img, name: img.getAttribute("src") || url, natural: [img.naturalWidth, img.naturalHeight], mode });
+  }
+  for (const el of elements) {
+    const style = getComputedStyle(el);
+    const found = /url\(["']?([^"')]+)["']?\)/.exec(style.backgroundImage);
+    if (!found || vector(found[1])) continue;
+    const mode = style.backgroundSize === "cover" ? "cover" : style.backgroundSize === "contain" ? "contain" : "";
+    if (!mode) continue; // tiled or sized patterns are decoration
+    const natural = await size(found[1]);
+    if (natural && natural[0]) pictures.push({ el, name: found[1].replace(location.origin, ""), natural, mode });
+  }
+  for (const { el, name, natural, mode } of pictures) {
+    const r = el.getBoundingClientRect();
+    if (r.width < MIN_SIDE || r.height < MIN_SIDE) continue;
+    const [w, h] = natural;
+    const across = r.width / w;
+    const down = r.height / h;
+    const scale = mode === "cover" ? Math.max(across, down) : mode === "contain" ? Math.min(across, down) : mode === "none" ? 1 : Math.max(across, down);
+    const file = `${w}x${h} px`;
+    const box = `${Math.round(r.width)}x${Math.round(r.height)} px`;
+    if (scale > UPSCALE) {
+      add(el, {
+        kind: "upscaled-image",
+        level: "warning",
+        selector: selector(el),
+        detail: `${name}: a ${file} image shown ${scale.toFixed(1)}x enlarged in a ${box} box, blurry; use a bigger file`,
+        box: pageBox(r),
+      });
+    }
+    const shownShare = mode === "cover" ? (r.width * r.height) / (w * scale * h * scale) : 1;
+    if (shownShare < MIN_SHOWN) {
+      add(el, {
+        kind: "cropped-image",
+        level: "warning",
+        selector: selector(el),
+        detail: `${name}: the ${box} box shows ${Math.round(shownShare * 100)}% of the ${file} image; check the subject is in frame`,
+        box: pageBox(r),
+      });
+    }
   }
 
   return findings;

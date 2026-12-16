@@ -28,7 +28,7 @@ is a client of the same API a hand-written build script uses.
 - **links**: `link_graph`, the link graph of a built folder: body vs nav links, depth
   from home, orphan/unreachable/deep/dead-end warnings, JSON and a standalone
   `links.html` drawing (decision 0020).
-- **layout**: `check_layout` and `zoom` (`deedum shot`), render a built folder in headless Chromium
+- **layout**: `check_layout`, `zoom` and `shoot_image` (`deedum shot`), render a built folder in headless Chromium
   (Playwright, the `layout` extra): screenshots per page and width, and the findings
   of `layout.js`, which runs in the page (decision 0019).
 - **scaffold**: `init_site` and `new_entry`, the only writers into a user's source
