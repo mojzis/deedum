@@ -471,7 +471,7 @@ def test_card_attribute_without_a_value_fails(tmp_path: Path, tag: str) -> None:
 
 HEADINGS = (
     "What deedum does", "Install and first run", "The three ways in",
-    "deedum extras", "Commands", "Config reference", "Templates",
+    "deedum extras", "Commands", "Config reference", "Templates", "Components",
     "Slides", "Notes", "The demo",
 )  # fmt: skip
 
@@ -526,3 +526,40 @@ def test_readme_python_example_runs(
     assert (site / "_site" / "index.html").is_file()
     assert (site / "_site" / "sitemap.xml").is_file()
     assert "<title>T</title>" in capsys.readouterr().out
+
+
+def readme_component() -> tuple[str, str, str]:
+    """The README's own component: its file, its template and the markdown using it."""
+    section = readme().split("### Your own component")[1]
+    template = re.search(r"```html\n(.*?)```", section, flags=re.DOTALL)
+    usage = re.search(r"```markdown\n(.*?)```", section, flags=re.DOTALL)
+    assert template
+    assert usage
+    path = re.search(r"templates/_components/[a-z0-9-]+\.html", template.group(1))
+    assert path
+    return path.group(), template.group(1), usage.group(1)
+
+
+@pytest.mark.parametrize(
+    ("attribute", "caption"),
+    [(' by="Ada"', "<figcaption>Ada</figcaption>"), ("", "")],
+)
+def test_readme_component_example_builds(
+    tmp_path: Path, attribute: str, caption: str
+) -> None:
+    name, template, usage = readme_component()
+    assert ' by="Ada"' in usage
+    site = tmp_path / "site"
+    (site / name).parent.mkdir(parents=True)
+    (site / "content").mkdir()
+    (site / name).write_text(template, encoding="utf-8")
+    (site / "deedum.toml").write_text(
+        'title = "T"\nbase_url = "https://example.org"\n', encoding="utf-8"
+    )
+    (site / "content" / "index.md").write_text(
+        "# Home\n\n" + usage.replace(' by="Ada"', attribute), encoding="utf-8"
+    )
+    html = page_html(build_copy(site), "")
+    figure = html.split('<figure class="pull-quote">')[1].split("</figure>")[0]
+    quote = "<blockquote><p>Small sites need <em>small</em> tools.</p></blockquote>"
+    assert "".join(figure.split("\n")) == quote + caption

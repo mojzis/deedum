@@ -106,6 +106,18 @@ none too, so its first line is never blank. Unknown attributes are ignored, as i
   not rest on colour. Any other `type` fails. The check is in the template, not in
   Python, so a site that replaces `callout` can have its own types and language.
 
+**Demo and docs.**
+
+- The demo's own component is `card`: a box styled by a class in the site's stylesheet,
+  in contrast to the inline-styled built-ins, with a title that links through `url()`.
+  Like the built-ins it refuses an attribute without a value. deedum itself ships no card.
+- An unknown tag gives no warning, so a component template that goes missing leaves a raw
+  tag nobody reports. A test therefore searches the built demo pages and the feed's
+  content for the tag of every component file, the demo's and the built-in ones. It skips
+  `index.md` and `llms-full.txt`, which keep the tags.
+- The README's component example is built by a test, as its Python example is
+  (decision 0016), so it cannot drift from the code.
+
 ## Consequences
 
 - `App.load_pages` overrides that search or change `page.body` as a string fail on pages

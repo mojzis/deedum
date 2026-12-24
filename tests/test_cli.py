@@ -345,6 +345,24 @@ def test_every_command_named_in_the_pages_exists(tmp_path):
     assert {"build", "extras", "guide"} <= named
 
 
+COMPONENT_FACTS = (
+    "`terminal`", "`callout`", "_components/", "`attrs`", "`text`", "`body`", "`page`",
+    '{{ attrs.title|default("") }}', '"builtin/_components/callout.html"',
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("topic", "facts"),
+    [
+        ("use", COMPONENT_FACTS),
+        ("tune", (*COMPONENT_FACTS, "fail(", "`note`", "`tip`", "`warning`")),
+    ],
+)
+def test_guide_documents_components(topic, facts):
+    page = run("guide", topic).stdout
+    assert [fact for fact in facts if fact not in page] == []
+
+
 def test_extras_rerun_hints_at_overwrite(site, foreign):
     run("extras", str(foreign))
     result = run("extras", str(foreign))

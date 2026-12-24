@@ -45,8 +45,9 @@ is a client of the same API a hand-written build script uses.
   each command calls one function above. `deedum guide` prints the agent pages shipped
   in `deedum/guide/`.
 
-- **examples/demo**: a small site using every feature; built by the tests with a
-  frozen `now` and the bar for `check --strict` (decision 0016).
+- **examples/demo**: a small site using every feature, both built-in components and one
+  of its own (`card`) included; built by the tests with a frozen `now` and the bar for
+  `check --strict` (decision 0016).
 
 ## Flows
 

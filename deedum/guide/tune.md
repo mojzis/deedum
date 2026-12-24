@@ -86,11 +86,63 @@ Lookup order: the site's `templates/`, then the built-ins, then the built-ins un
 the `builtin/` prefix.
 
 - built-ins: `deedum/head.html`, `deedum/base.html`, `deedum/favicon_links.html`,
-  `page.html`, `slides.html`, `404.html`
+  `page.html`, `slides.html`, `404.html`, `_components/terminal.html`,
+  `_components/callout.html`
 - `slides.html` turns a page into a deck: `---` splits slides, `Note:` starts notes;
   restyle by extending `builtin/slides.html` and adding CSS in its `style` block
 - `<collection>.html` is the default template for pages in that collection
 - an override extends the original as `{% extends "builtin/deedum/head.html" %}`
+
+## Components
+
+`<name ...>` in markdown is a component when `_components/<name>.html` exists in the
+site's templates folder or among the built-ins. `<name>` matches `[a-z][a-z0-9-]*`. No
+config. Any other tag stays raw HTML, without a warning.
+
+| built-in | attributes | content |
+| --- | --- | --- |
+| `terminal` | `title`, optional, shown in the window's bar | shown exactly as written |
+| `callout` | `type`: `note` (default), `tip` or `warning`, anything else fails; `title`, optional: without one, or with only spaces, it shows `Note`, `Tip` or `Warning` | markdown |
+
+Raw `<terminal>` or `<callout>` tags in an existing site are components now.
+
+Syntax:
+
+- three forms: content on its own lines, `<name>on one line</name>`, `<name />`
+- the opening tag starts its line, indented by at most 3 spaces, and is complete on that
+  line; a tag inside a sentence or indented further is not a component
+- attributes: `key="v"`, `key='v'`, or a bare `key` (true); no spaces around `=`
+- nothing follows `</name>` or `<name />` on its line
+- in a list item or quote, the closing tag is inside that same item or quote
+- the first `</name>` ends the component: none inside one of the same name; different
+  names nest
+- a malformed or unclosed tag, or text after its end, fails with file and line
+- tags in code blocks and inline code are shown literally; tags inside a raw HTML block
+  stay raw
+- a link label defined by both the page and a component: the page's definition wins
+
+Template variables:
+
+- `attrs`: the attributes. Optional ones need a default,
+  `{{ attrs.title|default("") }}`. It has keys and no methods: `attrs.get(...)` fails.
+- `text` (plain, escaped), `body` (rendered markdown), `page` (the page with the tag)
+- all globals and filters; `App.context()` variables are not available
+- `{{ fail("message") }}`, in every template: stops the build, naming template and page.
+  `App.globals()` may not define `fail`.
+
+Replace a built-in with a file of the same name in your own `_components/`, or start that
+file with `{% extends "builtin/_components/callout.html" %}` and override its one block,
+`title`. Root classes: `deedum-terminal`, `deedum-callout`. A bare `title` (no value) on
+either fails the build.
+
+Where they show:
+
+- slides and speaker notes too: `---`, `# x` and `Note:` inside a component do not split
+  the slide or start notes. Content too tall for a slide is cut.
+- the Atom feed has them rendered; `index.md` siblings and `llms-full.txt` keep the tags
+  as written
+- layout: put them in a block or column container; beside another one in a flex row a
+  callout can get very narrow
 
 ## Safety
 

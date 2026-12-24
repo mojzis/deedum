@@ -62,6 +62,31 @@ Configured here. Pick the way in that fits, take the first that applies.
    - `uv run deedum init` scaffolds a new site, including a GitHub Pages workflow.
    - A slide deck is a page with `template: slides.html`: a `---` line (blank line
      before it) starts a slide, a paragraph starting `Note:` starts speaker notes.
+   - A component is a tag in markdown rendered by a template:
+     `<callout type="tip" title="Try it">`, the content on the next lines, then
+     `</callout>`. Also `<callout>on one line</callout>` and `<name />`.
+     Built in: `terminal` (optional `title`; shows its content exactly) and `callout`
+     (`type` is `note`, the default, `tip` or `warning`, anything else fails; optional
+     `title`, else, or when only spaces, it shows `Note`, `Tip` or `Warning`; the
+     content is markdown).
+     The opening tag starts its line (at most 3 spaces before it) and is complete on
+     it; values are quoted, no spaces around `=`; nothing follows `</name>` or
+     `<name />` on its line; in a list item or quote, close it inside that item or
+     quote. A tag inside a sentence or indented further is not a component. The first
+     `</name>` ends it: no component inside one of the same name, other names nest.
+     Your own: add `_components/<name>.html` to the templates folder (`<name>` matches
+     `[a-z][a-z0-9-]*`; no config). It gets `attrs`, `text` (plain, escaped), `body`
+     (rendered markdown), `page`, and all globals and filters, but no `App.context()`
+     variables. Optional attributes need a default: `{{ attrs.title|default("") }}`.
+     `attrs` has keys and no methods, so `attrs.get(...)` fails.
+     A file named like a built-in replaces it; to keep the original, start it with
+     `{% extends "builtin/_components/callout.html" %}` and override its one block,
+     `title`. Root classes for CSS: `deedum-terminal`, `deedum-callout`. A bare
+     `title` without a value fails the build on both.
+     On an error: `<file>:<line>: <tag> ...` is a malformed or unclosed tag, or text
+     after its end: fix that line. An error naming a `_components/` template and a page
+     is a wrong or missing attribute on that page, or a bug in the template. A tag that
+     shows up raw in the HTML has no template of that name.
 
 Reading the result of `build`: three lines on stdout, `pages N`, `static N`,
 `extras N: paths`. Errors go to stderr as `error: ...` with an optional `hint: ...`.
