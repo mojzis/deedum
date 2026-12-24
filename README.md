@@ -95,6 +95,7 @@ builder = deedum.Builder(
     site,
     collections=deedum.build_collections(pages),
     data=deedum.load_data(site),
+    pages=pages,  # only `languages` needs it: url() finds translations in it
 )
 for page in pages:
     builder.render(page.template, page.url, page=page)
@@ -143,6 +144,7 @@ both). An unknown key is an error with a suggestion.
 | `base_path` | string | `/` | path prefix, for a project site such as `/repo/` |
 | `description` | string | empty | default meta description |
 | `lang` | string | `en` | default page language |
+| `languages` | array of strings | `[]` | every language of the site, `lang` included; see [Languages](#languages) |
 | `author` | string | empty | site author |
 | `image` | string | empty | default social image, a path under `static/` |
 | `favicon` | string | empty | square PNG (512 px or more) or SVG; makes the icon set |
@@ -179,13 +181,57 @@ again under the `builtin/` prefix.
   `{% extends "builtin/deedum/head.html" %}`, then override a block such as `meta`
   and call `{{ super() }}`
 
-Templates see `site`, `page`, `url()`, `absolute()`, `collections`, `data` and `now`.
+Templates see `site`, `page`, `url()`, `absolute()`, `collections`, `data` and `now`;
+with `languages` also `translation()`.
 
 Cache busting: link stylesheets and scripts through `url()`, as in
 `{{ url('style.css') }}`. For a `.css` or `.js` file in `static/` it returns
 `style.<hash>.css`, a name that changes with the file's content, and the build writes
 that copy next to the original, so browsers never keep a stale stylesheet after a
 deploy. Turn it off with `hash_assets = false`.
+
+## Languages
+
+```toml
+lang = "en"                # the default language, at /
+languages = ["en", "cs"]   # Czech lives in content/cs/, at /cs/
+```
+
+```text
+content/index.md            -> /
+content/team.md             -> /team/
+content/team/ann.md         -> /team/ann/
+content/cs/index.md         -> /cs/
+content/cs/team.md          -> /cs/lide/        (slug: lide)
+content/cs/team/ann.md      -> /cs/lide/ann/
+```
+
+- A file in `content/<code>/` gets that `lang`, and the collection and template of the
+  path below the language folder. The same path means the same page: `alternates` fills
+  itself, so the head and the sitemap carry the full `hreflang` set, the page itself and
+  `x-default` included. `alternates` in the frontmatter wins (`alternates: {}` opts out).
+  Drafts are not paired; noindex pages get no `hreflang` but are still linked.
+- In a language folder, the `slug` of `team.md` also renames the folder `team/`. An
+  `index.md` may carry one there too, except the language's home. Files keep their
+  names, so pairing never depends on the address.
+- `url()` follows the language of the current page: write the default language's address,
+  `url('team/ann/')`, and a Czech page links `/cs/lide/ann/`, or `/team/ann/` when there
+  is no translation. `url(path, lang='en')` forces a language. `absolute()` does not
+  follow, and links written in markdown stay as written.
+- `translation(code)` is a link to the current page in that language, or none. A
+  language switch:
+
+  ```jinja
+  {% for code in site.languages if code != page.lang %}
+  <a href="{{ translation(code) or url('', lang=code) }}" hreflang="{{ code }}">{{ code }}</a>
+  {% endfor %}
+  ```
+
+- `collections` holds only pages in the language of the page being rendered; a
+  collection with none is an empty list. Feeds, `llms.txt` and `llms-full.txt` cover the
+  default language only.
+- Pages an `App` generates pair when their addresses match below the language folder
+  (`tools/saw/` and `cs/tools/saw/`), or through `alternates`.
 
 ## Slides
 

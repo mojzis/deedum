@@ -34,7 +34,8 @@ Configured here. Pick the way in that fits, take the first that applies.
      body links. It prints a table (fewest body links in first: where linking is
      thin) and warnings: orphan (nothing links here), unreachable from home, deep
      (more than `--max-depth` 3 clicks), dead end (the body links nowhere). Noindex
-     pages are skipped. `--json` for the whole graph, `--html FILE` for a page that
+     pages are skipped. With `languages`, each language counts from its own home and
+     links between languages do not count. `--json` for the whole graph, `--html FILE` for a page that
      draws it. When: after adding pages or sections, and when asked how a site
      hangs together. Fix a warning with a link in the page text, not in the nav.
    - `uv run deedum layout [DIR]` opens every built page in headless Chromium at a
@@ -60,6 +61,8 @@ Configured here. Pick the way in that fits, take the first that applies.
      A finding that is on purpose gets `data-deedum-ignore` on its element; a real one
      gets fixed in the CSS.
    - `uv run deedum init` scaffolds a new site, including a GitHub Pages workflow.
+   - A site in more languages: `languages = ["en", "cs"]` in the config, translations in
+     `content/cs/` under the same file names. `uv run deedum guide tune`, "Languages".
    - A slide deck is a page with `template: slides.html`: a `---` line (blank line
      before it) starts a slide, a paragraph starting `Note:` starts speaker notes.
 

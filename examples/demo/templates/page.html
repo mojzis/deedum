@@ -7,6 +7,9 @@
 {% for label, path in nav %}
 <a href="{{ url(path) }}">{{ label }}</a>
 {% endfor %}
+{% for code in site.languages if code != page.lang %}
+<a href="{{ translation(code) or url('', lang=code) }}" hreflang="{{ code }}">{{ code | upper }}</a>
+{% endfor %}
 </nav>
 {% endblock %}
 {% block content %}

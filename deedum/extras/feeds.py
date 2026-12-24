@@ -41,11 +41,12 @@ def page_stamp(page: Page) -> str:
     return rfc3339(page.date)
 
 
-def _entries(name: str, pages: Iterable[Page]) -> list[Page]:
+def _entries(site: Site, name: str, pages: Iterable[Page]) -> list[Page]:
     chosen = [
         p
         for p in pages
         if p.collection == name
+        and site.language_of(p) == site.lang
         and p.date is not None
         and not p.noindex
         and p.output != _NOT_FOUND
@@ -98,7 +99,7 @@ def _build(
     _text(author, "name", site.author or site.title)
     updated_el = _text(feed, "updated", "")
     # entries go last, so build them after the feed-level elements
-    stamps = [_add_entry(feed, site, p) for p in _entries(name, pages)]
+    stamps = [_add_entry(feed, site, p) for p in _entries(site, name, pages)]
     updated_el.text = stamps[0] if stamps else rfc3339(now)
     return ET.ElementTree(feed)
 

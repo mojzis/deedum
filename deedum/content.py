@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 import yaml
 from markdown_it import MarkdownIt
@@ -17,6 +17,7 @@ from markdown_it.token import Token
 from markupsafe import Markup
 
 from deedum.errors import ContentError
+from deedum.languages import pair_translations
 from deedum.site import Page, Site
 
 _MD = MarkdownIt("commonmark").enable("table")
@@ -243,21 +244,53 @@ def _find_markdown(folder: Path) -> list[Path]:
     return found
 
 
-def _url_for(rel_parts: tuple[str, ...], slug: str | None, rel: str) -> str:
-    *dirs, name = rel_parts
+_Folders: TypeAlias = dict[tuple[str, ...], str]
+
+
+def _check_slug(slug: str, rel: str) -> str:
+    if not slug or "/" in slug or slug in (".", ".."):
+        msg = f"{rel}: frontmatter key 'slug' {slug!r} must be a single path segment"
+        raise ContentError(msg)
+    return slug
+
+
+def _folder_slugs(site: Site, paths: list[Path]) -> _Folders:
+    """The ``slug`` each folder inside a language folder is renamed to.
+
+    It comes from the folder's own page: ``team.md`` next to ``team/``, or
+    ``team/index.md``. A draft counts, so publishing it moves no address.
+    """
+    slugs: _Folders = {}
+    for path in paths:
+        parts = path.relative_to(site.root / site.content).with_suffix("").parts
+        if site.language_at("/".join(parts)) == site.lang:
+            continue
+        is_index = parts[-1] == "index"
+        folder = parts[:-1] if is_index else parts
+        names_folder = is_index or path.with_suffix("").is_dir()
+        if len(folder) == 1 or not names_folder:
+            continue
+        rel = _rel(site, path)
+        slug = _read_entry(path, rel)[0].get("slug")
+        if slug is not None and not (is_index and folder in slugs):
+            slugs[folder] = _check_slug(slug, rel)
+    return slugs
+
+
+def _url_for(
+    rel_parts: tuple[str, ...], slug: str | None, rel: str, folders: _Folders
+) -> str:
+    *dirs, name = (
+        folders.get(rel_parts[: i + 1], part) for i, part in enumerate(rel_parts)
+    )
     stem = name.removesuffix(".md")
     if stem == "index":
-        if slug is not None:
+        if slug is not None and rel_parts[:-1] not in folders:
             msg = f"{rel}: 'slug' is not allowed on an index.md"
             raise ContentError(msg)
         return "/".join(dirs) + "/" if dirs else ""
     if slug is not None:
-        if not slug or "/" in slug or slug in (".", ".."):
-            msg = (
-                f"{rel}: frontmatter key 'slug' {slug!r} must be a single path segment"
-            )
-            raise ContentError(msg)
-        stem = slug
+        stem = _check_slug(slug, rel)
     return "/".join([*dirs, stem]) + "/"
 
 
@@ -277,13 +310,22 @@ def _template_for(site: Site, collection: str, meta: Mapping[str, Any]) -> str:
     return "page.html"
 
 
-def _load_page(site: Site, path: Path, rel: str) -> Page | None:
-    content_root = site.root / site.content
-    rel_parts = path.relative_to(content_root).parts
+def _read_entry(path: Path, rel: str) -> tuple[dict[str, Any], str]:
+    """The checked frontmatter of a content file and the markdown below it."""
     body_text, yaml_text = _split_frontmatter(_read_text(path, rel), rel)
     meta = {} if yaml_text is None else _parse_frontmatter(yaml_text, rel)
     _check_types(meta, rel)
-    url = _url_for(rel_parts, meta.get("slug"), rel)
+    return meta, body_text
+
+
+def _load_page(site: Site, path: Path, rel: str, folders: _Folders) -> Page | None:
+    content_root = site.root / site.content
+    rel_parts = path.relative_to(content_root).parts
+    meta, body_text = _read_entry(path, rel)
+    url = _url_for(rel_parts, meta.get("slug"), rel, folders)
+    lang = site.language_at("/".join(rel_parts))
+    if lang != site.lang:
+        rel_parts = rel_parts[1:]
     when = _as_date(meta.get("date"), "date", rel)
     updated = _as_date(meta.get("updated"), "updated", rel)
     if meta.get("draft"):
@@ -307,7 +349,7 @@ def _load_page(site: Site, path: Path, rel: str) -> Page | None:
         collection=collection,
         image=meta.get("image", ""),
         noindex=meta.get("noindex", False),
-        lang=meta.get("lang", site.lang),
+        lang=meta.get("lang", lang),
         alternates=dict(meta.get("alternates", {})),
         meta=meta,
         source_path=path,
@@ -321,9 +363,11 @@ def load_pages(site: Site) -> list[Page]:
         return []
     pages: dict[str, Page] = {}
     sources: dict[str, str] = {}
-    for path in _find_markdown(content_root):
+    paths = _find_markdown(content_root)
+    folders = _folder_slugs(site, paths) if site.languages else {}
+    for path in paths:
         rel = _rel(site, path)
-        page = _load_page(site, path, rel)
+        page = _load_page(site, path, rel, folders)
         if page is None:
             continue
         if page.url in pages:
@@ -331,7 +375,7 @@ def load_pages(site: Site) -> list[Page]:
             raise ContentError(msg, hint="rename one file or give it a `slug`")
         pages[page.url] = page
         sources[page.url] = rel
-    return [pages[url] for url in sorted(pages)]
+    return pair_translations(site, [pages[url] for url in sorted(pages)])
 
 
 # ---- collections and data --------------------------------------------------

@@ -12,6 +12,7 @@ Precedence: flag, then `DEEDUM_BASE_URL` / `DEEDUM_BASE_PATH`, then the file.
 | `base_path` | path prefix, `/` by default |
 | `description` | default meta description |
 | `lang` | default language, `en` |
+| `languages` | every language of the site, `lang` included, e.g. `["en", "cs"]`; empty: one language |
 | `author` | site author |
 | `image` | default social image, a path under `static/` |
 | `favicon` | square PNG (512 px or more) or SVG; makes the icon set |
@@ -91,6 +92,23 @@ the `builtin/` prefix.
   restyle by extending `builtin/slides.html` and adding CSS in its `style` block
 - `<collection>.html` is the default template for pages in that collection
 - an override extends the original as `{% extends "builtin/deedum/head.html" %}`
+
+## Languages
+
+With `languages = ["en", "cs"]` and `lang = "en"`:
+
+- `content/cs/team/ann.md` translates `content/team/ann.md` (same path, same page). It gets
+  `lang: cs`, collection `team`, address `/cs/team/ann/`; `alternates` (hreflang, with
+  `x-default`) fills itself. Frontmatter `lang` and `alternates` win.
+- `slug: lide` on `content/cs/team.md` (or `content/cs/team/index.md`) renames the folder
+  too: `/cs/lide/ann/`. Only in language folders.
+- `url('team/ann/')`, always the default language's address, gives the current page's
+  language, or the default one without a translation. `url(path, lang='en')` forces one.
+- `translation(code)`: link to the current page in that language, or none. Switch:
+  `{{ translation(code) or url('', lang=code) }}`.
+- `collections` holds the current page's language only; feeds and the llms lists the
+  default language only. `absolute()` and markdown links do not follow the language.
+- Python API: pass `Builder(..., pages=pages)`, or `url()` knows no translations.
 
 ## Safety
 

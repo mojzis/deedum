@@ -186,6 +186,20 @@ def test_blog_listing_counts_every_post(out: Path) -> None:
     assert f"{len(DATED) + len(UNDATED)} posts." in listing
 
 
+@pytest.mark.parametrize(
+    ("page", "link"),
+    [
+        ("about", 'href="/demo/cs/o-ukazce/" hreflang="cs"'),
+        ("cs/o-ukazce", 'href="/demo/about/" hreflang="en"'),
+        ("cs/o-ukazce", '<a href="/demo/cs/o-ukazce/">About</a>'),
+        ("cs/o-ukazce", '<a href="/demo/blog/">Blog</a>'),
+        ("tools", 'href="/demo/cs/" hreflang="cs"'),
+    ],
+)
+def test_nav_and_language_switch(out: Path, page: str, link: str) -> None:
+    assert link in (out / page / "index.html").read_text(encoding="utf-8")
+
+
 def test_after_build_file(out: Path) -> None:
     assert (out / "humans.txt").read_text(encoding="utf-8") == (
         "Site: Deedum demo\nAuthor: Demo Author\nLanguage: en\nTools: 3\n"
@@ -211,7 +225,7 @@ def test_draft_and_underscore_file_make_no_output(out: Path) -> None:
 
 def test_check_finds_nothing(out: Path) -> None:
     report = check_folder(out, BASE_PATH)
-    assert report.pages == 14
+    assert report.pages == 16
     assert report.findings == []
 
 
@@ -224,7 +238,7 @@ def test_cli_round_trip(tmp_path: Path) -> None:
         ],
     )  # fmt: skip
     assert result.exit_code == 0, result.output
-    assert "checked 14 pages: 0 errors, 0 warnings" in result.output
+    assert "checked 16 pages: 0 errors, 0 warnings" in result.output
     assert (tmp_path / "site" / "index.html").is_file()
 
 
@@ -344,8 +358,8 @@ def test_example_is_left_clean() -> None:
 
 HEADINGS = (
     "What deedum does", "Install and first run", "The three ways in",
-    "deedum extras", "Commands", "Config reference", "Templates", "Slides", "Notes",
-    "The demo",
+    "deedum extras", "Commands", "Config reference", "Templates", "Languages",
+    "Slides", "Notes", "The demo",
 )  # fmt: skip
 
 

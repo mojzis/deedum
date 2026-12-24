@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from PIL import Image
 from deedum.assets import AssetNames
 from deedum.content import split_slides
 from deedum.errors import RenderError
+from deedum.languages import Translations
 from deedum.site import Page, Site, _is_external, _split_suffix
 
 _BUILTIN_DIR = Path(__file__).parent / "templates"
@@ -58,14 +60,24 @@ def _measure(static: Path, path: str) -> tuple[int, int] | None:
         return None
 
 
-def _build_env(
+class _Environment(jinja2.Environment):
+    """``page_globals(page)`` adds globals for the time one page renders.
+
+    As template globals they also reach macros imported without context.
+    """
+
+    page_globals: Callable[[Page], dict[str, Any]] | None = None
+
+
+def _build_env(  # noqa: PLR0913, PLR0917 -- the parts make_env was given
     site: Site,
     loader: jinja2.BaseLoader,
     collections: dict[str, Any] | None,
     data: dict[str, Any] | None,
     now: dt.datetime | None,
+    pages: Iterable[Page] = (),
 ) -> jinja2.Environment:
-    env = jinja2.Environment(
+    env = _Environment(
         loader=loader,
         autoescape=True,
         undefined=jinja2.StrictUndefined,
@@ -74,16 +86,25 @@ def _build_env(
     )
 
     assets = AssetNames(site.root / site.static) if site.hash_assets else None
+    translations = Translations(site, pages)
 
-    @jinja2.pass_context
-    def url(ctx: Context, path: str) -> str:
-        if assets is not None:
-            path = assets.rewrite(path)
-        page = ctx.get("page")
+    def link(page: Page | None, path: str) -> str:
         # The 404 page is served at any depth: links must not be page-relative.
         if page is None or page.output == "404.html":
             return site.url(path)
         return site.url(path, current=page.url)
+
+    @jinja2.pass_context
+    def url(ctx: Context, path: str, lang: str | None = None) -> str:
+        page = ctx.get("page")
+        path = translations.follow(path, page, lang)
+        return link(page, path if assets is None else assets.rewrite(path))
+
+    @jinja2.pass_context
+    def translation(ctx: Context, lang: str) -> str | None:
+        page = ctx.get("page")
+        address = translations.translation(page, lang)
+        return None if address is None else link(page, address)
 
     globals_: dict[str, Any] = {
         "site": site,
@@ -96,6 +117,17 @@ def _build_env(
         # Trusted config, the one raw-HTML wrap besides the markdown body.
         "head_extra": Markup(site.head_extra),  # noqa: S704 -- trusted site config
     }
+    if site.languages:
+        # Per page, so not an environment global: see _Environment.
+        everything = globals_.pop("collections")
+        by_language = {
+            lang: translations.collections(everything, lang) for lang in site.languages
+        }
+        globals_["translation"] = translation
+        env.page_globals = lambda page: {
+            "page": page,
+            "collections": by_language[site.language_of(page)],
+        }
     env.globals.update(globals_)
     env.filters["slides"] = lambda page: split_slides(page.source)
     return env
@@ -107,8 +139,12 @@ def make_env(
     collections: dict[str, Any] | None = None,
     data: dict[str, Any] | None = None,
     now: dt.datetime | None = None,
+    pages: Iterable[Page] = (),
 ) -> jinja2.Environment:
-    """Environment: target templates, then built-ins, then ``builtin/`` prefix."""
+    """Environment: target templates, then built-ins, then ``builtin/`` prefix.
+
+    ``pages`` is every page of the site; ``url()`` finds translations in it.
+    """
     loader = jinja2.ChoiceLoader(
         [
             jinja2.FileSystemLoader(site.root / site.templates),
@@ -116,7 +152,7 @@ def make_env(
             jinja2.PrefixLoader({"builtin": _builtins()}),
         ]
     )
-    return _build_env(site, loader, collections, data, now)
+    return _build_env(site, loader, collections, data, now, pages)
 
 
 def _location(env: jinja2.Environment, err: BaseException) -> str:
@@ -153,8 +189,16 @@ def render_page(
 ) -> str:
     """Render ``template`` (default: the page's own) with ``page`` in context."""
     name = template or page.template
+    per_page = getattr(env, "page_globals", None)
+    extra = {} if per_page is None else per_page(page)
     try:
-        return env.get_template(name).render(page=page, **context)
+        found = env.get_template(name)
+        found.globals.update(extra)
+        try:
+            return found.render(page=page, **context)
+        finally:  # the template is cached: another page may import it
+            for key in extra:
+                del found.globals[key]
     except jinja2.TemplateError as err:
         raise RenderError(_render_msg(env, err, name, page, kind=False)) from err
     except Exception as err:

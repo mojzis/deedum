@@ -2,6 +2,7 @@ title = "Deedum demo"
 description = "A small site that uses every deedum feature."
 author = "Demo Author"
 lang = "en"
+languages = ["en", "cs"]
 base_url = "https://example.org"
 base_path = "/demo/"
 image = "social.png"
