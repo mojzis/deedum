@@ -96,7 +96,8 @@ rendered. `App.globals()` may not define `fail`.
 no stylesheet, script or request, so they work on any template. The root is a `<div>`
 with class `deedum-terminal` or `deedum-callout`, for a site's CSS. Each has one block,
 `title`, for an override that extends `builtin/_components/<name>.html`. A bare `title`
-fails; an empty one counts as none. Unknown attributes are ignored, as in HTML.
+fails; an empty one counts as none. For `callout` a title of only whitespace counts as
+none too, so its first line is never blank. Unknown attributes are ignored, as in HTML.
 
 - `terminal`: `title` (optional, shown in the bar). Shows `text` exactly in a dark
   window; long lines scroll inside it. It never reads its content as markdown.
