@@ -351,6 +351,19 @@ def test_page_references_work_inside_and_inner_ones_stay_local(tmp_path):
     assert "<p>[in] after</p>" in out
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "<note>\n[a]\n\n[a]: /in\n</note>\n\n[a]: /page\n\n[a]\n",
+        "[a]: /page\n\n[a]\n\n<note>\n[a]\n\n[a]: /in\n</note>\n",
+    ],
+)
+def test_page_reference_wins_over_the_same_one_inside(tmp_path, source):
+    out = html(tmp_path, source)
+    assert out.count('<a href="/page">a</a>') == 2
+    assert out.count("<a href=") == 2
+
+
 # ---- which templates use ``body`` ------------------------------------------
 
 

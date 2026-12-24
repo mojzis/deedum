@@ -21,8 +21,10 @@ is raw HTML as before, without a warning.
 - The name matches `[a-z][a-z0-9-]*`. The tag starts a line, indented by at most 3
   spaces, and may directly follow a paragraph line. Tags in code stay literal.
 - The whole opening tag is on one line. `<name />` has empty content.
-- The first `</name>` ends the component and must end its line, so a component cannot
-  hold itself. In a list item or quote it must close inside that item or quote.
+- The first `</name>` ends the component, so a component cannot hold itself. In a list
+  item or quote it must close inside that item or quote.
+- Both `</name>` and `<name />` must end their line: text after them is a
+  `ContentError`.
 - Attributes are `key="v"`, `key='v'` or bare `key` (true), separated by whitespace.
   Entities are decoded once and only with their `;`, so `?a=1&copy=2` survives.
 - Inside a raw HTML block (`<div>` with no blank line after it, a comment) markdown is
@@ -37,6 +39,10 @@ with a default, `attrs.title|default("")`.
 `items`, or undefined when the tag has none, never the dict method. So `attrs.get(...)`
 and `attrs.items()` are a `RenderError`; use `|default` and the `items` filter
 (`attrs|items`). `"x" in attrs` and `attrs|xmlattr` work.
+
+**Link definitions.** Those of the page (`[a]: /x`) work in the `body` of its components.
+Those inside a component stay in it. When both define the same label, the page's one
+wins, wherever it stands in the file.
 
 **`body` is detected statically.** While loading, the template and those it extends,
 includes or imports by constant name are searched for the name `body`.
