@@ -86,7 +86,9 @@ Configured here. Pick the way in that fits, take the first that applies.
      On an error: `<file>:<line>: <tag> ...` is a malformed or unclosed tag, or text
      after its end: fix that line. An error naming a `_components/` template and a page
      is a wrong or missing attribute on that page, or a bug in the template. A tag that
-     shows up raw in the HTML has no template of that name.
+     shows up raw in the HTML has no template of that name, or does not start its line
+     (it is in a sentence, or indented 4 or more spaces), or sits inside a raw HTML block
+     such as a `<div>`: there, a blank line after the `<div>` line fixes it.
 
 Reading the result of `build`: three lines on stdout, `pages N`, `static N`,
 `extras N: paths`. Errors go to stderr as `error: ...` with an optional `hint: ...`.

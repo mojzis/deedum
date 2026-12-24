@@ -354,12 +354,12 @@ COMPONENT_FACTS = (
 @pytest.mark.parametrize(
     ("topic", "facts"),
     [
-        ("use", COMPONENT_FACTS),
+        ("use", (*COMPONENT_FACTS, "inside a raw HTML block", "blank line after")),
         ("tune", (*COMPONENT_FACTS, "fail(", "`note`", "`tip`", "`warning`")),
     ],
 )
 def test_guide_documents_components(topic, facts):
-    page = run("guide", topic).stdout
+    page = " ".join(run("guide", topic).stdout.split())
     assert [fact for fact in facts if fact not in page] == []
 
 
