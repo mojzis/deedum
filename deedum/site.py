@@ -18,6 +18,7 @@ from deedum.errors import ConfigError
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _TWITTER = re.compile(r"^@?\w+$")
 _COLOR = re.compile(r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
+_LANGUAGE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
 _FEED_NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*$")
 
 
@@ -63,6 +64,25 @@ def normalise_twitter(value: str, source: str) -> str:
     return value if value.startswith("@") else f"@{value}"
 
 
+def check_languages(languages: tuple[str, ...], lang: str, source: str) -> None:
+    """Raise unless ``languages`` are distinct language codes that include ``lang``.
+
+    ``source`` names where the value came from and prefixes the error message.
+    """
+    seen: set[str] = set()
+    for code in languages:
+        if not isinstance(code, str) or not _LANGUAGE.fullmatch(code):
+            msg = f"{source}: {code!r} is not a language code"
+            raise ConfigError(msg, hint="examples: 'en', 'cs', 'pt-BR'")
+        if code.lower() in seen:
+            msg = f"{source}: {code!r} is listed twice"
+            raise ConfigError(msg)
+        seen.add(code.lower())
+    if languages and lang not in languages:
+        msg = f"{source}: the default language {lang!r} is not in the list"
+        raise ConfigError(msg, hint=f"add {lang!r}, or set `lang` to one of the list")
+
+
 def _split_suffix(path: str) -> tuple[str, str]:
     """Split ``path`` into the path proper and its ``?query#fragment`` tail."""
     cut = min(
@@ -80,6 +100,7 @@ class Site:
     description: str = ""
     base_path: str = "/"
     lang: str = "en"
+    languages: tuple[str, ...] = ()
     author: str = ""
     image: str = ""
     favicon: str = ""
@@ -112,13 +133,41 @@ class Site:
         set_(self, "base_url", normalise_base_url(self.base_url, "Site(base_url)"))
         set_(self, "base_path", normalise_base_path(self.base_path))
         set_(self, "twitter", normalise_twitter(self.twitter, "Site(twitter)"))
-        for name in ("feeds", "robots_extra_sitemaps"):
+        for name in ("feeds", "languages", "robots_extra_sitemaps"):
             if isinstance(getattr(self, name), str):
                 msg = f"Site({name}) must be a list of strings, not a bare string"
                 raise ConfigError(msg, hint=f"use {name} = ['...'] (a list)")
         set_(self, "feeds", tuple(self.feeds))
+        set_(self, "languages", tuple(self.languages))
+        check_languages(self.languages, self.lang, "Site(languages)")
         _check_feeds_and_color(self)
         set_(self, "robots_extra_sitemaps", tuple(self.robots_extra_sitemaps))
+
+    def language_at(self, path: str) -> str:
+        """The language whose folder holds ``path`` (a content path or an address)."""
+        first = path.lstrip("/").partition("/")[0]
+        return first if first in self.languages else self.lang
+
+    def below_language(self, path: str) -> str:
+        """``path`` without its language folder, if it is in one."""
+        lang = self.language_at(path)
+        return path if lang == self.lang else path.lstrip("/").partition("/")[2]
+
+    def language_of(self, page: Page) -> str:
+        """The configured language ``page`` belongs to.
+
+        Its own ``lang`` when that is one of ``languages``, else (``cs-CZ`` in the
+        ``cs`` folder) the language of its address.
+        """
+        return page.lang if page.lang in self.languages else self.language_at(page.url)
+
+    def home(self, lang: str) -> str:
+        """The address of the home page in ``lang``."""
+        return "" if lang == self.lang else f"{lang}/"
+
+    def is_home(self, url: str) -> bool:
+        """Whether ``url`` is the site's home page or that of one of its languages."""
+        return url == self.home(self.language_at(url))
 
     def _root_relative(self, path: str) -> str:
         body, suffix = _split_suffix(path)

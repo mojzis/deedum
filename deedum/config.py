@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from deedum.errors import ConfigError
 from deedum.site import (
     Site,
+    check_languages,
     normalise_base_path,
     normalise_base_url,
     normalise_twitter,
@@ -28,7 +29,7 @@ _STR_KEYS = (
     "static", "data", "out", "app", "theme_color",
 )  # fmt: skip
 _BOOL_KEYS = ("relative_links", "llms", "allow_tracked_out", "hash_assets")
-_LIST_KEYS = ("feeds", "robots_extra_sitemaps")
+_LIST_KEYS = ("feeds", "languages", "robots_extra_sitemaps")
 _KNOWN = (*_STR_KEYS, *_BOOL_KEYS, *_LIST_KEYS)
 
 _TOML_NAMES = {
@@ -229,6 +230,11 @@ def load_site(
         values["twitter"] = normalise_twitter(
             values["twitter"], f"{path}: key 'twitter'"
         )
+    check_languages(
+        values.get("languages", ()),
+        values.get("lang", Site.lang),
+        f"{path}: key 'languages'",
+    )
     _check_sitemaps(values.get("robots_extra_sitemaps", ()), path)
     if values.get("app") and not _APP.match(values["app"]):
         msg = f"{path}: key 'app' must look like 'module:Class', got {values['app']!r}"

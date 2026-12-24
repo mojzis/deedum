@@ -33,6 +33,7 @@ base_url = "https://example.github.io"  # change me: scheme://host, no path
 # base_path = "/repo/"          # path prefix; only for a project site
 # description = ""              # default meta description
 # lang = "en"                   # default page language
+# languages = []                # e.g. ["en", "cs"]: content/cs/ holds the translations
 # author = ""                   # site author
 # image = ""                    # default social image, a path under static/
 # favicon = ""                  # square PNG (512 px or more) or SVG: makes the icon set

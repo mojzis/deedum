@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from importlib.resources import files
 from pathlib import Path
@@ -99,6 +100,12 @@ class LinkGraph:
     home: str | None
     max_depth: int = MAX_DEPTH
     findings: list[Finding] = field(default_factory=list)
+    language_homes: tuple[str, ...] = ()
+
+    @property
+    def homes(self) -> tuple[str, ...]:
+        """Where a visitor starts: the home page, and that of each language."""
+        return (*([self.home] if self.home else []), *self.language_homes)
 
     @property
     def links(self) -> list[tuple[str, str, str]]:
@@ -180,16 +187,26 @@ class LinkGraph:
         return template.replace("/*DATA*/null", data)
 
 
-def _depths(pages: dict[str, PageNode], home: str | None) -> None:
-    """Clicks from home over every link, nav included: how a visitor gets there."""
-    if home is None:
-        return
-    pages[home].depth = 0
-    queue = deque([home])
+def _depths(graph: LinkGraph) -> None:
+    """Clicks from home over every link, nav included: how a visitor gets there.
+
+    A page in a language folder counts from that language's home, and links
+    between languages do not count: the language switch reaches every translation,
+    so it would hide the pages a reader of one language cannot find.
+    """
+    pages = graph.pages
+
+    def language(file: str) -> str:
+        home = f"{file.partition('/')[0]}/{_INDEX}"
+        return home if home in graph.language_homes else ""
+
+    for home in graph.homes:
+        pages[home].depth = 0
+    queue = deque(graph.homes)
     while queue:
         here = pages[queue.popleft()]
         for to in sorted(here.links_out):
-            if pages[to].depth is None:
+            if pages[to].depth is None and language(to) == language(here.file):
                 pages[to].depth = (here.depth or 0) + 1
                 queue.append(to)
 
@@ -197,7 +214,7 @@ def _depths(pages: dict[str, PageNode], home: str | None) -> None:
 def _findings(graph: LinkGraph) -> list[Finding]:
     found = []
     for node in graph.pages.values():
-        if node.noindex or node.file == graph.home:
+        if node.noindex or node.file in graph.homes:
             continue
         if not node.links_in:
             found.append(Finding(node.url, 0, "warning", "orphan: no page links here"))
@@ -215,11 +232,15 @@ def _findings(graph: LinkGraph) -> list[Finding]:
 
 
 def link_graph(
-    folder: Path, base_path: str = "/", max_depth: int = MAX_DEPTH
+    folder: Path,
+    base_path: str = "/",
+    max_depth: int = MAX_DEPTH,
+    languages: Iterable[str] = (),
 ) -> LinkGraph:
     """The link graph of every ``*.html`` page below ``folder``, with findings.
 
     ``404.html`` is left out. Noindex pages are in the graph but never flagged.
+    ``languages`` are the site's language folders, each with its own home.
     Raises ConfigError when ``folder`` is missing or not a folder.
     """
     folder = Path(folder)
@@ -248,7 +269,8 @@ def link_graph(
             pages[rel].links_out.setdefault(to, set()).add(kind)
             pages[to].links_in.setdefault(rel, set()).add(kind)
     home = _INDEX if _INDEX in pages else None
-    _depths(pages, home)
-    graph = LinkGraph(pages, home, max_depth)
+    others = tuple(f for code in languages if (f := f"{code}/{_INDEX}") in pages)
+    graph = LinkGraph(pages, home, max_depth, language_homes=others)
+    _depths(graph)
     graph.findings = _findings(graph)
     return graph

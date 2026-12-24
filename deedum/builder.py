@@ -10,6 +10,7 @@ import datetime as dt
 import posixpath
 import shutil
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -220,8 +221,13 @@ class Builder:
         collections: dict[str, Any] | None = None,
         data: dict[str, Any] | None = None,
         now: dt.datetime | None = None,
+        pages: Iterable[Page] = (),
     ) -> None:
-        """Validate and clear ``out`` (default ``site.root / site.out``)."""
+        """Validate and clear ``out`` (default ``site.root / site.out``).
+
+        ``pages`` matters only with ``languages``: every page that will be
+        rendered, so that ``url()`` knows the translations. It renders nothing.
+        """
         self.site = site
         raw = site.root / (site.out if out is None else out)
         self.out = raw.resolve()
@@ -231,7 +237,9 @@ class Builder:
         self.out.mkdir(parents=True, exist_ok=True)
         _clear(self.out)
         self._now = now if now is not None else dt.datetime.now(dt.UTC)
-        self.env = make_env(site, collections=collections, data=data, now=self._now)
+        self.env = make_env(
+            site, collections=collections, data=data, now=self._now, pages=pages
+        )
         self._claims = _Claims()
         self._pages: list[Page] = []
         self._rendered = 0
@@ -281,7 +289,7 @@ class Builder:
                 body=Markup(""),
                 source="",
                 template=template,
-                lang=self.site.lang,
+                lang=self.site.language_at(path),
             )
         elif posixpath.normpath(page.output) != output:
             msg = f"page {page.url!r} has output {page.output!r}, not {output!r}"

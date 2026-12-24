@@ -13,6 +13,8 @@ is a client of the same API a hand-written build script uses.
 - **content**: loads `content/**/*.md` into pages (frontmatter, markdown, title and
   description fallbacks), collections, data files; `split_slides` cuts a page's
   markdown into slides and speaker notes.
+- **languages**: `Translations`, which page translates which: fills `alternates`, backs
+  the template `url()` and `translation()`, filters `collections` (decision 0022).
 - **render**: the Jinja environment (target templates before built-ins) and the
   built-in templates under `deedum/templates/deedum/`. Registers the `slides` filter;
   `slides.html` is the built-in deck (decision 0017).

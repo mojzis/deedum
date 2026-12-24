@@ -207,8 +207,8 @@ def links(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
 ) -> None:
     """Map which page links to which: orphans, dead ends, pages deep or out of reach."""
     with _failures():
-        where, found = _built_folder(folder, config, base_path)
-        graph = link_graph(where, found, max_depth)
+        where, found, languages = _built_folder(folder, config, base_path)
+        graph = link_graph(where, found, max_depth, languages)
         if html is not None:
             html.write_text(graph.to_html(), encoding="utf-8")
         if as_json:
@@ -276,7 +276,7 @@ def layout(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
 ) -> None:
     """Render built pages in headless Chromium: screenshots and layout bugs."""
     with _failures():
-        where, found = _built_folder(folder, config, base_path)
+        where, found, _ = _built_folder(folder, config, base_path)
         report = check_layout(
             where,
             found,
@@ -291,12 +291,12 @@ def layout(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
 
 def _built_folder(
     folder: Path | None, config: Path | None, base_path: str | None
-) -> tuple[Path, str]:
-    """The built folder and its base path, from the arguments or the config."""
+) -> tuple[Path, str, tuple[str, ...]]:
+    """The built folder, its base path and languages, from arguments or config."""
     if folder is not None and not _configured(config):
-        return folder, normalise_base_path(base_path or "/")
+        return folder, normalise_base_path(base_path or "/"), ()
     site = _site(config, None, base_path)
-    return folder or site.root / site.out, site.base_path
+    return folder or site.root / site.out, site.base_path, site.languages
 
 
 def _region(text: str | None) -> tuple[float, float, float, float] | None:
@@ -368,7 +368,7 @@ def shot(  # noqa: PLR0913, PLR0917 -- every CLI option is an argument
         if image and (selector or clip):
             msg = "--image finds its own elements: drop --selector and --clip"
             raise ConfigError(msg)
-        where, found = _built_folder(folder, config, base_path)
+        where, found, _ = _built_folder(folder, config, base_path)
         widths = tuple(width or DEFAULT_WIDTHS)
         if image:
             paths = shoot_image(

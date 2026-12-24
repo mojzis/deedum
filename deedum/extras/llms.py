@@ -107,7 +107,7 @@ def write_llms(site: Site, pages: Iterable[Page], out: Path) -> list[Path]:
     if not site.llms:
         return []
     chosen = listed(pages)
-    groups = _order(chosen)
+    groups = _order([p for p in chosen if site.language_of(p) == site.lang])
     written = [
         _write(out / SHORT, _short(site, groups)),
         _write(out / FULL, _full(site, groups)),

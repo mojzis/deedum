@@ -191,7 +191,8 @@ Example and docs
 - No Jupyter notebooks, no link-preview fetching (svata's OG fetch), no network at build.
 - No deployment (Netlify, Pages API). `init` writes a workflow file, that's all.
 - No generated OG images (text to image). No image resizing beyond favicons.
-- No i18n machinery: pages may carry `lang` and `alternates`, nothing translates.
+- ~~No i18n machinery: pages may carry `lang` and `alternates`, nothing translates.~~
+  Replaced by [decision 0022](decisions/0022-languages.md); deedum still translates nothing.
 - No asset hashing, bundling or minifying. No JS in the built-in templates beyond the
   Plausible snippet.
 - No migration of other repos (aesop, ottowww, clauding, ...) in this run; each gets its

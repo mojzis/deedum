@@ -15,6 +15,7 @@ from markupsafe import Markup
 from deedum.builder import Builder, BuildReport, output_for
 from deedum.content import build_collections, load_data, load_pages
 from deedum.errors import ConfigError, DeedumError
+from deedum.languages import pair_translations
 from deedum.site import Page, Site
 
 _BUILTIN_GLOBALS = frozenset(
@@ -82,7 +83,7 @@ class App:
                 msg = f"page {path!r}: {key!r} is reserved: deedum derives it"
                 raise DeedumError(msg, hint="the URL comes from the path argument")
         fields = {k: meta.pop(k) for k in _PAGE_FIELDS if k in meta}
-        fields.setdefault("lang", self.site.lang)
+        fields.setdefault("lang", self.site.language_at(path))
         return Page(
             url=path,
             output=output_for(path),
@@ -239,7 +240,8 @@ def _env_hooks(app: App) -> tuple[dict[str, Any], dict[str, Any]]:
         if not callable(fn):
             raise _bad(app, "filters", f"{name!r} is not callable")
     globals_ = _mapping(app, "globals", _call(app, "globals"))
-    if clash := sorted(_BUILTIN_GLOBALS & globals_.keys()):
+    taken = _BUILTIN_GLOBALS | ({"translation"} if app.site.languages else set())
+    if clash := sorted(taken & globals_.keys()):
         raise _bad(app, "globals", f"{', '.join(clash)} is a built-in global")
     return filters, globals_
 
@@ -257,7 +259,7 @@ def build(
     runs before the ``Builder`` clears the folder.
     """
     app = load_app(site)
-    pages = _pages(app)
+    pages = pair_translations(site, _pages(app))
     filters, globals_ = _env_hooks(app)
     builder = Builder(
         site,
@@ -266,6 +268,7 @@ def build(
         collections=build_collections(pages),
         data=app.data,
         now=now,
+        pages=pages,
     )
     builder.env.filters.update(filters)
     builder.env.globals.update(globals_)
