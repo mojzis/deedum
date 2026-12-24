@@ -13,9 +13,15 @@ is a client of the same API a hand-written build script uses.
 - **content**: loads `content/**/*.md` into pages (frontmatter, markdown, title and
   description fallbacks), collections, data files; `split_slides` cuts a page's
   markdown into slides and speaker notes.
+- **components**: tag components (decision 0022). The markdown parser with its block
+  rule, component lookup, and rendering of `_components/<name>.html` when `page.body` is
+  read, or the `slides` filter used, during a build. `terminal` and `callout` ship in
+  `deedum/templates/_components/`.
+- **templating**: what `render` and `components` share: the template loaders and the
+  `RenderError` message.
 - **render**: the Jinja environment (target templates before built-ins) and the
-  built-in templates under `deedum/templates/deedum/`. Registers the `slides` filter;
-  `slides.html` is the built-in deck (decision 0017).
+  built-in templates under `deedum/templates/deedum/`. Registers the `slides` filter
+  and the template global `fail()`; `slides.html` is the built-in deck (decision 0017).
 - **builder**: `Builder(site, out)`: output safety, render, copy static (plus hashed
   CSS/JS copies), record pages, `finish()` writes the extras.
 - **assets**: content-hashed names for static CSS/JS; `AssetNames` backs the hashing
@@ -39,13 +45,21 @@ is a client of the same API a hand-written build script uses.
   each command calls one function above. `deedum guide` prints the agent pages shipped
   in `deedum/guide/`.
 
-- **examples/demo**: a small site using every feature; built by the tests with a
-  frozen `now` and the bar for `check --strict` (decision 0016).
+- **examples/demo**: a small site using every feature, both built-in components and one
+  of its own (`card`) included; built by the tests with a frozen `now` and the bar for
+  `check --strict` (decision 0016).
 
 ## Flows
 
 `deedum build`: config → `App.load_pages()` → `Builder.render` per page → copy static →
 `finish()` (extras) → `App.after_build()` → optional check.
+
+Components in that flow: `load_pages` parses the tags and fails on mistakes, before the
+`Builder` clears the output → from the first `App.context()` to `after_build()` the
+builder's environment is active, and the first read of a `page.body` renders its
+components, once per page. A deck's `page | slides` parses `page.source` again with the
+same rule, splits the tokens and renders each slide's body and notes through the same
+`render_tokens`.
 
 `deedum extras <dir>`: config → scan HTML in `<dir>` → sitemap, robots, favicons,
 `.nojekyll`.

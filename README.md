@@ -173,19 +173,118 @@ Lookup order: your `templates/` folder, then deedum's built-ins, then the built-
 again under the `builtin/` prefix.
 
 - built-ins: `deedum/head.html`, `deedum/base.html`, `deedum/favicon_links.html`,
-  `page.html`, `slides.html` and `404.html`
+  `page.html`, `slides.html`, `404.html`, `_components/terminal.html` and
+  `_components/callout.html`
 - a page in the collection `blog` uses `blog.html` when you have one, else `page.html`
 - an override reaches the original through the prefix:
   `{% extends "builtin/deedum/head.html" %}`, then override a block such as `meta`
   and call `{{ super() }}`
 
-Templates see `site`, `page`, `url()`, `absolute()`, `collections`, `data` and `now`.
+Templates see `site`, `page`, `url()`, `absolute()`, `collections`, `data`, `now` and
+`fail()`, which stops the build with a message.
 
 Cache busting: link stylesheets and scripts through `url()`, as in
 `{{ url('style.css') }}`. For a `.css` or `.js` file in `static/` it returns
 `style.<hash>.css`, a name that changes with the file's content, and the build writes
 that copy next to the original, so browsers never keep a stale stylesheet after a
 deploy. Turn it off with `hash_assets = false`.
+
+## Components
+
+A component is a tag in markdown that a template renders. deedum ships two, `terminal`
+and `callout`:
+
+```markdown
+<callout type="tip" title="Try it">
+The content is **markdown**, and can hold another component:
+
+<terminal title="shell">
+$ uv run deedum build
+</terminal>
+</callout>
+```
+
+- `terminal` shows its content exactly as written, in a terminal window. `title` is
+  optional and appears in the window's bar.
+- `callout` is a bordered note around markdown. `type` is `note` (default), `tip` or
+  `warning`; any other value fails the build. `title` is optional: without one, or with
+  only spaces, the first line is `Note`, `Tip` or `Warning`.
+
+### Your own component
+
+Add a template to `_components/` in your templates folder. There is no config and no
+registration: the file name is the tag name, and must match `[a-z][a-z0-9-]*`.
+
+```html
+{# templates/_components/pull-quote.html #}
+<figure class="pull-quote">
+<blockquote>{{ body }}</blockquote>
+{% if attrs.by|default("") %}<figcaption>{{ attrs.by }}</figcaption>{% endif %}
+</figure>
+```
+
+Then use it in any markdown page; `by` is optional:
+
+```markdown
+<pull-quote by="Ada">
+Small sites need *small* tools.
+</pull-quote>
+```
+
+A component template sees:
+
+- `attrs`: the attributes of the tag. An optional one needs a default, as in
+  `{{ attrs.title|default("") }}`; reading a missing one without it fails the build.
+  `attrs` has keys and no methods, so `attrs.get("title")` fails.
+- `body`: the content rendered as markdown
+- `text`: the content as plain text, escaped
+- `page`: the page the tag is on
+- every global and filter, such as `url()`, and those your `App` adds. Variables from
+  `App.context()` are not available.
+
+`{{ fail("message") }}` stops the build with that message and names the template and the
+page, for example on a wrong attribute. It works in every template, and `App.globals()`
+may not define a `fail` of its own.
+
+To replace a built-in, put a file of the same name in your own `_components/`. To change
+only its title, extend the original in that file and override its one block, `title`:
+
+```html
+{% extends "builtin/_components/callout.html" %}
+{% block title %}→ {{ super() }}{% endblock %}
+```
+
+For CSS, the root elements have the classes `deedum-terminal` and `deedum-callout`. A
+`title` without a value (`<callout title>`) fails the build on both.
+
+### Writing the tags
+
+Three forms: content on its own lines, `<callout>all on one line</callout>`, and
+`<pull-quote />` without content.
+
+- The opening tag starts its line, indented by at most 3 spaces, and is complete on that
+  line. A tag inside a sentence, or indented further, is not a component.
+- Attribute values are quoted, with no spaces around `=`. A name alone is true.
+- Nothing follows `</name>` or `<name />` on its line.
+- In a list item or a quote, the closing tag is inside that same item or quote.
+- The first `</name>` ends the component, so a component cannot hold one of the same
+  name. Different names nest.
+- A malformed or unclosed tag, or text after its end, fails the build with the file and
+  line.
+- Tags in code blocks and inline code are shown literally. Tags inside a raw HTML block
+  (a `<div>`, say) stay raw.
+- A tag with no template of that name stays raw HTML, without a warning. On the other
+  hand, raw `<terminal>` or `<callout>` tags in an existing site are now components.
+- When the page and a component define the same link label (`[a]: /x`), the page's
+  definition wins.
+
+Components are rendered in the pages and in the Atom feed. `index.md` siblings and
+`llms-full.txt` keep the tags as written. They also work in [slides](#slides) and speaker
+notes, where a `---`, `# heading` or `Note:` inside one neither splits the slide nor
+starts the notes.
+
+Put components in a block or a column container: beside another one in a flex row, a
+callout can get very narrow.
 
 ## Slides
 
@@ -218,6 +317,9 @@ restyle it, override `slides.html`, extend `builtin/slides.html` and add CSS in 
 The `slides` filter (`page | slides`) gives each slide's `body` and `notes` for a deck
 template of your own.
 
+[Components](#components) work here too. Content too tall for its slide is cut, so keep a
+terminal short.
+
 ## Notes
 
 - Uppercase `.MD` and `.HTML` files are ignored: only lowercase suffixes count.
@@ -249,8 +351,9 @@ template of your own.
 ## The demo
 
 [`examples/demo/`](examples/demo/) is a small site that uses every feature: a blog
-with a feed, pages made from data by an `App`, a head override, a `new` template and
-`llms.txt`. Try it from this repository:
+with a feed, pages made from data by an `App`, a head override, a `new` template,
+`llms.txt`, both built-in components (one in its slide deck) and a component of its own,
+[`card`](examples/demo/templates/_components/card.html). Try it from this repository:
 
 ```sh
 uv run deedum build --config examples/demo/deedum.toml --check

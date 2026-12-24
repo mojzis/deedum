@@ -1,6 +1,6 @@
 ---
 title: Hostile content
-description: A long URL, a wide code block and a wide table.
+description: A long URL, a wide code block, a wide table and a wide terminal.
 ---
 
 A long unbroken link: https://example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -17,3 +17,8 @@ print(
 | one | two | three | four | five | six | seven | eight |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | aaaaaaaaaaaaaaaa | bbbbbbbbbbbbbbbb | cccccccccccccccc | dddddddddddddddd | eeeeeeeeeeeeeeee | ffffffffffffffff | gggggggggggggggg | hhhhhhhhhhhhhhhh |
+
+<terminal title="a line that never breaks">
+$ curl "https://example.org/?a=1&b=2" > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+<html> & </html> stay text
+</terminal>

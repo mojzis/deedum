@@ -506,3 +506,26 @@ def test_url_on_404_page_is_root_relative(tmp_path):
     page = make_page(url="404.html", output="404.html")
     html = render_mod.render_page(env, page, template="deedum/base.html")
     assert f'href="{BPATH}"' in html
+
+
+def test_fail_in_a_page_template_stops_the_build(tmp_path):
+    write(tmp_path, "templates/f.html", "\n{{ fail('no <b> {{ x }}') }}")
+    with pytest.raises(RenderError) as err:
+        render_page(make_env(full_site(tmp_path)), make_page(template="f.html"))
+    assert str(err.value) == (
+        "cannot render 'f.html' for page 'blog/hello/': no <b> {{ x }} (f.html, line 2)"
+    )
+
+
+def test_fail_in_a_component_names_the_component(tmp_path):
+    write(tmp_path, "content/x.md", '<c kind="odd" />\n')
+    template = "{{ fail('bad kind ' ~ attrs.kind) }}"
+    write(tmp_path, "templates/_components/c.html", template)
+    site = full_site(tmp_path)
+    (page,) = load_pages(site)
+    with pytest.raises(RenderError) as err:
+        render_page(make_env(site), page)
+    assert str(err.value) == (
+        "cannot render component '_components/c.html' for page 'x/': "
+        "bad kind odd (_components/c.html, line 1)"
+    )

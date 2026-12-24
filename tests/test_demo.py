@@ -19,6 +19,7 @@ from deedum.app import build
 from deedum.builder import BuildReport
 from deedum.check import check_folder
 from deedum.config import _KNOWN, load_site
+from deedum.errors import DeedumError
 
 ROOT = Path(__file__).parents[1]
 DEMO = ROOT / "examples" / "demo"
@@ -340,12 +341,138 @@ def test_example_is_left_clean() -> None:
     assert "examples/demo/_site/" in (ROOT / ".gitignore").read_text(encoding="utf-8")
 
 
+# ---- components -----------------------------------------------------------
+
+
+def component_names() -> set[str]:
+    """Every component the demo can use: its own templates and the built-in ones."""
+    folders = (DEMO / "templates", Path(cli.__file__).parent / "templates")
+    return {f.stem for d in folders for f in (d / "_components").glob("*.html")}
+
+
+def feed_contents(out: Path) -> dict[str, str]:
+    """The HTML of each feed entry, by the slug of its post."""
+    ns = "{http://www.w3.org/2005/Atom}"
+    feed = ET.parse(out / "blog" / "feed.xml").getroot()  # noqa: S314 -- our own file
+    return {
+        entry.findtext(f"{ns}id", "").rstrip("/").split("/")[-1]: entry.findtext(
+            f"{ns}content", ""
+        )
+        for entry in feed.iter(f"{ns}entry")
+    }
+
+
+def unrendered_tags(out: Path) -> dict[str, list[str]]:
+    """Component tags left raw in the pages and the feed; code shows them escaped."""
+    names = "|".join(sorted(component_names()))
+    tag = re.compile(rf"</?(?:{names})(?![\w-])")
+    html = {
+        p.relative_to(out).as_posix(): p.read_text(encoding="utf-8")
+        for p in out.rglob("*.html")
+    }
+    html |= {f"feed: {slug}": text for slug, text in feed_contents(out).items()}
+    return {name: found for name, text in html.items() if (found := tag.findall(text))}
+
+
+def page_html(out: Path, url: str) -> str:
+    return (out / url / "index.html").read_text(encoding="utf-8")
+
+
+def build_copy(copy: Path) -> Path:
+    out = copy.parent / "out"
+    build(load_site(copy), out, now=FIXED)
+    return out
+
+
+TERMINAL_IN_CALLOUT = re.compile(
+    r'<div class="deedum-callout".*Components nest.*<div class="deedum-terminal"'
+    r".*checked 14 pages.*A tag in a code block",
+    flags=re.DOTALL,
+)
+
+
+def test_second_post_nests_a_terminal_in_a_callout(out: Path) -> None:
+    assert TERMINAL_IN_CALLOUT.search(page_html(out, "blog/second-post"))
+    assert TERMINAL_IN_CALLOUT.search(feed_contents(out)["second-post"])
+
+
+def test_hostile_terminal_shows_its_long_line_escaped(out: Path) -> None:
+    window = page_html(out, "blog/hostile").split('class="deedum-terminal"')[1]
+    text = window.split("<pre")[1].split("</pre>")[0]
+    assert re.search(r"\S{150}", text)
+    assert "&lt;html&gt; &amp; &lt;/html&gt; stay text" in text
+
+
+def test_home_page_card_links_through_url(out: Path) -> None:
+    card = page_html(out, "").split('<div class="card">')[1].split("</div>")[0]
+    assert f'<a href="{BASE_PATH}tools/">The tools</a>' in card
+    assert "<strong>data file</strong>" in card
+
+
+def test_deck_terminal_does_not_split_the_slide_or_start_notes(out: Path) -> None:
+    deck = page_html(out, "talk")
+    assert deck.count('class="slide"') == 5
+    slides = deck.split('class="slide"')[1:]
+    [slide] = [s for s in slides if 'class="deedum-terminal"' in s]
+    window, rest = slide.split("<pre", 1)[1].split("</pre>", 1)
+    assert "\n---\n\nNote: inside the window" in window
+    notes = rest.split('class="notes"', 1)[1]
+    assert "This is the real speaker note" in notes
+    assert "inside the window" not in notes
+
+
+def test_no_component_tag_is_left_unrendered(out: Path) -> None:
+    assert component_names() >= {"terminal", "callout", "card"}
+    assert set(feed_contents(out)) == set(DATED)
+    assert unrendered_tags(out) == {}
+
+
+def test_a_missing_component_template_is_reported_as_unrendered(tmp_path: Path) -> None:
+    copy = demo_copy(tmp_path)
+    (copy / "templates" / "_components" / "card.html").unlink()
+    assert unrendered_tags(build_copy(copy)) == {"index.html": ["<card", "</card"]}
+
+
+def test_component_in_a_code_block_stays_literal(out: Path) -> None:
+    example = "&lt;callout type=&quot;warning&quot;&gt;\nBack up **first**."
+    assert example in page_html(out, "blog/second-post")
+    assert example in feed_contents(out)["second-post"]
+
+
+@pytest.mark.parametrize(
+    ("tag", "title"),
+    [
+        ('<card to="tools/">', ""),
+        ("<card>", ""),
+        ('<card title="Plain">', '<p class="card-title">Plain</p>'),
+    ],
+)
+def test_card_without_a_link(tmp_path: Path, tag: str, title: str) -> None:
+    copy = demo_copy(tmp_path)
+    (copy / "content" / "index.md").write_text(
+        f"# Home\n\n{tag}\nInside.\n</card>\n", encoding="utf-8"
+    )
+    html = page_html(build_copy(copy), "")
+    card = html.split('<div class="card">')[1].split("</div>")[0]
+    assert card.split() == f"{title} <p>Inside.</p>".split()
+
+
+@pytest.mark.parametrize("tag", ["<card title>", '<card to title="x">'])
+def test_card_attribute_without_a_value_fails(tmp_path: Path, tag: str) -> None:
+    copy = demo_copy(tmp_path)
+    (copy / "content" / "index.md").write_text(
+        f"# Home\n\n{tag}\nInside.\n</card>\n", encoding="utf-8"
+    )
+    with pytest.raises(DeedumError, match="title and to need a value"):
+        build_copy(copy)
+
+
 # ---- README ---------------------------------------------------------------
 
 HEADINGS = (
     "What deedum does", "Install and first run", "The three ways in",
-    "deedum extras", "Commands", "Config reference", "Templates", "Slides", "Notes",
-    "The demo",
+    "deedum extras", "Commands", "Config reference", "Templates", "Components",
+    "Slides", "Notes", "The demo",
 )  # fmt: skip
 
 
@@ -399,3 +526,50 @@ def test_readme_python_example_runs(
     assert (site / "_site" / "index.html").is_file()
     assert (site / "_site" / "sitemap.xml").is_file()
     assert "<title>T</title>" in capsys.readouterr().out
+
+
+def test_readme_says_components_work_in_slides() -> None:
+    components, slides = (
+        " ".join(readme().split(f"\n## {name}\n")[1].split("\n## ")[0].split())
+        for name in ("Components", "Slides")
+    )
+    assert "in [slides](#slides) and speaker notes" in components
+    assert "[Components](#components)" in slides
+    assert "too tall for its slide is cut" in slides
+
+
+def readme_component() -> tuple[str, str, str]:
+    """The README's own component: its file, its template and the markdown using it."""
+    section = readme().split("### Your own component")[1]
+    template = re.search(r"```html\n(.*?)```", section, flags=re.DOTALL)
+    usage = re.search(r"```markdown\n(.*?)```", section, flags=re.DOTALL)
+    assert template
+    assert usage
+    path = re.search(r"templates/_components/[a-z0-9-]+\.html", template.group(1))
+    assert path
+    return path.group(), template.group(1), usage.group(1)
+
+
+@pytest.mark.parametrize(
+    ("attribute", "caption"),
+    [(' by="Ada"', "<figcaption>Ada</figcaption>"), ("", "")],
+)
+def test_readme_component_example_builds(
+    tmp_path: Path, attribute: str, caption: str
+) -> None:
+    name, template, usage = readme_component()
+    assert ' by="Ada"' in usage
+    site = tmp_path / "site"
+    (site / name).parent.mkdir(parents=True)
+    (site / "content").mkdir()
+    (site / name).write_text(template, encoding="utf-8")
+    (site / "deedum.toml").write_text(
+        'title = "T"\nbase_url = "https://example.org"\n', encoding="utf-8"
+    )
+    (site / "content" / "index.md").write_text(
+        "# Home\n\n" + usage.replace(' by="Ada"', attribute), encoding="utf-8"
+    )
+    html = page_html(build_copy(site), "")
+    figure = html.split('<figure class="pull-quote">')[1].split("</figure>")[0]
+    quote = "<blockquote><p>Small sites need <em>small</em> tools.</p></blockquote>"
+    assert "".join(figure.split("\n")) == quote + caption

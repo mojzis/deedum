@@ -1,0 +1,14 @@
+{# A terminal window. Styled inline, so it needs nothing from the site (decision 0022). #}
+{% set title = attrs.title|default("") %}
+{% if title is true %}{{ fail('title needs a value: write title="..."') }}{% endif %}
+<div class="deedum-terminal" style="box-sizing:border-box;flex:0 1 auto;min-width:0;min-height:max-content;max-width:100%;margin:.8em 0;border:1px solid #4b5563;border-radius:.5em;overflow:hidden;background:#16181d;color:#e5e7eb;text-align:left;print-color-adjust:exact;-webkit-print-color-adjust:exact">
+<div style="display:flex;align-items:center;gap:.8em;padding:.5em .8em;background:#2b2f38;color:#d1d5db;font-size:.8em;line-height:1.4">
+<span aria-hidden="true" style="display:flex;flex:none;gap:.4em">
+{% for color in ["#f87171", "#fbbf24", "#4ade80"] %}
+<span style="width:.7em;height:.7em;border-radius:50%;background:{{ color }}"></span>
+{% endfor %}
+</span>
+<span style="flex:1;min-width:0;overflow-wrap:anywhere">{% block title %}{{ title }}{% endblock %}</span>
+</div>
+<pre style="box-sizing:border-box;max-width:none;margin:0;padding:.8em 1em;border:0;border-radius:0;box-shadow:none;background:none;color:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;line-height:1.45;text-align:left;white-space:pre;overflow:auto">{{ text }}</pre>
+</div>

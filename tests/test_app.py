@@ -10,7 +10,15 @@ from pathlib import Path
 import pytest
 
 import deedum
-from deedum import App, ConfigError, ContentError, DeedumError, Page, Site
+from deedum import (
+    App,
+    ConfigError,
+    ContentError,
+    DeedumError,
+    Page,
+    RenderError,
+    Site,
+)
 from deedum.app import build, load_app
 
 NOW = dt.datetime(2026, 1, 2, 3, 4, 5, tzinfo=dt.UTC)
@@ -246,6 +254,7 @@ def test_deedum_error_in_hook_keeps_type_hint_and_gains_name(tmp_path):
         ("globals", "[]", "dict"),
         ("globals", "{1: 2}", "keys must be strings"),
         ("globals", "{'site': 1}", "site is a built-in global"),
+        ("globals", "{'fail': print}", "fail is a built-in global"),
         ("globals", "{'url': 1, 'data': 2}", "data, url is a built-in global"),
     ],
 )
@@ -393,3 +402,96 @@ def test_page_helper_refuses_reserved_kwargs(tmp_path, key):
     app = App(make_site(tmp_path))
     with pytest.raises(DeedumError, match=key):
         app.page("y/", title="Y", **{key: "z"})
+
+
+COMPONENT_APP = """
+import dataclasses
+
+import deedum
+
+
+class Site(deedum.App):
+    def load_pages(self):
+        self.pages = [
+            dataclasses.replace(p, title=p.title + "!") for p in super().load_pages()
+        ]
+        return self.pages
+
+    def context(self, page):
+        return {"extra": page.body.upper()}
+
+    def filters(self):
+        return {"shout": lambda s: str(s).upper() + "!"}
+
+    def globals(self):
+        return {"motto": "GLOBAL-MOTTO"}
+
+    def after_build(self, out):
+        html = "".join(p.body for p in self.pages)
+        (out / "marker.txt").write_text(html, encoding="utf-8")
+"""
+
+
+def component_site(tmp_path: Path, app: str = COMPONENT_APP) -> Site:
+    site = app_site(tmp_path, app)
+    put(site.root / "content" / "blog" / "one.md", "# One\n\n<c>hi</c>\n")
+    put(site.root / "templates" / "_components" / "c.html", "<i>{{ text }}</i>")
+    put(site.root / "templates" / "page.html", "{{ page.title }}{{ extra }}")
+    return site
+
+
+def test_components_see_app_filters_and_globals(tmp_path):
+    site = component_site(tmp_path)
+    template = "<i>{{ text|shout }} {{ motto }}</i>"
+    put(site.root / "templates" / "_components" / "c.html", template)
+    build(site, now=NOW)
+    marker = (site.root / "_site" / "marker.txt").read_text()
+    assert "<i>HI! GLOBAL-MOTTO</i>" in marker
+
+
+def test_hooks_read_rendered_component_bodies(tmp_path):
+    site = component_site(tmp_path)
+    build(site, now=NOW)
+    out = site.root / "_site"
+    assert (out / "blog" / "one" / "index.html").read_text() == "One!<I>HI</I>\n"
+    assert "<i>hi</i>\n" in (out / "marker.txt").read_text()
+
+
+def test_context_variables_are_not_in_components(tmp_path):
+    site = component_site(tmp_path)
+    app = COMPONENT_APP.replace("page.body.upper()", "1")
+    put(site.root / "site.py", app)
+    put(site.root / "templates" / "page.html", "{{ page.body }}")
+    put(site.root / "templates" / "_components" / "c.html", "{{ extra }}")
+    with pytest.raises(RenderError, match=r"_components/c\.html.*'extra' is undefined"):
+        build(site, now=NOW)
+
+
+def test_content_error_leaves_existing_output(tmp_path):
+    site = component_site(tmp_path)
+    build(site, now=NOW)
+    before = snapshot(site.root / "_site")
+    put(site.root / "content" / "bad.md", "<c>\nnever closed\n")
+    with pytest.raises(ContentError, match=r"content/bad\.md:1: <c> is never closed"):
+        build(site, now=NOW)
+    assert snapshot(site.root / "_site") == before
+
+
+def test_body_used_as_text_in_load_pages_is_a_clear_error(tmp_path):
+    site = component_site(tmp_path)
+    build(site, now=NOW)
+    before = snapshot(site.root / "_site")
+    source = COMPONENT_APP.replace("p.title + ", "str(len(p.body)) + ")
+    put(site.root / "site.py", source)
+    with pytest.raises(DeedumError, match=r"load_pages.*rendered during the build"):
+        build(site, now=NOW)
+    assert snapshot(site.root / "_site") == before
+
+
+def test_component_rebuild_is_byte_identical(tmp_path):
+    site = component_site(tmp_path)
+    build(site, now=NOW)
+    first = snapshot(site.root / "_site")
+    build(site, now=NOW)
+    assert "<i>hi</i>" in (site.root / "_site" / "marker.txt").read_text()
+    assert snapshot(site.root / "_site") == first

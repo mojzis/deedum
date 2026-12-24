@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import jinja2
 from jinja2.runtime import Context
@@ -13,17 +13,14 @@ from markupsafe import Markup
 from PIL import Image
 
 from deedum.assets import AssetNames
-from deedum.content import split_slides
-from deedum.errors import RenderError
+from deedum.components import Attrs, Library, Scope, active, no_cycle, render_tokens
+from deedum.content import Slide, split_slides
+from deedum.errors import DeedumError, RenderError
 from deedum.site import Page, Site, _is_external, _split_suffix
+from deedum.templating import builtin_loader, render_error, template_loader
 
-_BUILTIN_DIR = Path(__file__).parent / "templates"
 _HEAD = "deedum/head.html"
 _FAVICON_LINKS = "deedum/favicon_links.html"
-
-
-def _builtins() -> jinja2.FileSystemLoader:
-    return jinja2.FileSystemLoader(_BUILTIN_DIR)
 
 
 def _read_size(path: Path) -> tuple[int, int]:
@@ -58,6 +55,32 @@ def _measure(static: Path, path: str) -> tuple[int, int] | None:
         return None
 
 
+class _Environment(jinja2.Environment):
+    """Jinja's environment, except that ``Attrs`` has keys and no methods."""
+
+    def getattr(self, obj: Any, attribute: str) -> Any:
+        """``obj.attribute`` in a template."""
+        if isinstance(obj, Attrs):
+            return self._attr(obj, attribute)
+        return super().getattr(obj, attribute)
+
+    def getitem(self, obj: Any, argument: Any) -> Any:
+        """``obj[argument]``, which Jinja falls back from to the Python attribute."""
+        if isinstance(obj, Attrs):
+            return self._attr(obj, argument)
+        return super().getitem(obj, argument)
+
+    def _attr(self, attrs: Attrs, name: Any) -> Any:
+        if name in attrs:
+            return attrs[name]
+        return self.undefined(f"the tag has no attribute {name!r}", attrs, name)
+
+
+def _fail(message: object) -> NoReturn:
+    """``fail(message)`` in a template: stop the build with ``message``."""
+    raise DeedumError(str(message))
+
+
 def _build_env(
     site: Site,
     loader: jinja2.BaseLoader,
@@ -65,7 +88,7 @@ def _build_env(
     data: dict[str, Any] | None,
     now: dt.datetime | None,
 ) -> jinja2.Environment:
-    env = jinja2.Environment(
+    env = _Environment(
         loader=loader,
         autoescape=True,
         undefined=jinja2.StrictUndefined,
@@ -93,11 +116,22 @@ def _build_env(
         "data": {} if data is None else data,
         "now": now if now is not None else dt.datetime.now(dt.UTC),
         "image_size": _image_sizer(site),
+        "fail": _fail,
         # Trusted config, the one raw-HTML wrap besides the markdown body.
         "head_extra": Markup(site.head_extra),  # noqa: S704 -- trusted site config
     }
     env.globals.update(globals_)
-    env.filters["slides"] = lambda page: split_slides(page.source)
+    library = Library(loader)
+
+    def slides(page: Page) -> list[Slide]:
+        # Not the file: a deck may have none, or its source may have been replaced.
+        scope = Scope(library, f"source of page {page.url!r}", page.url)
+        with no_cycle(env, page, "slides"):
+            return split_slides(
+                page.source, scope, lambda tokens: render_tokens(tokens, page, env)
+            )
+
+    env.filters["slides"] = slides
     return env
 
 
@@ -109,39 +143,7 @@ def make_env(
     now: dt.datetime | None = None,
 ) -> jinja2.Environment:
     """Environment: target templates, then built-ins, then ``builtin/`` prefix."""
-    loader = jinja2.ChoiceLoader(
-        [
-            jinja2.FileSystemLoader(site.root / site.templates),
-            _builtins(),
-            jinja2.PrefixLoader({"builtin": _builtins()}),
-        ]
-    )
-    return _build_env(site, loader, collections, data, now)
-
-
-def _location(env: jinja2.Environment, err: BaseException) -> str:
-    """Template name and line where Jinja failed, or empty."""
-    if isinstance(err, jinja2.TemplateSyntaxError):
-        return f"{err.name}, line {err.lineno}" if err.name else f"line {err.lineno}"
-    names = {t.filename: t.name for t in (env.cache or {}).values() if t is not None}
-    where = ""
-    tb = err.__traceback__
-    while tb is not None:
-        # Jinja rewrites template frames: marked by __jinja_exception__, file = path.
-        if "__jinja_exception__" in tb.tb_frame.f_globals:
-            file = tb.tb_frame.f_code.co_filename
-            where = f"{names.get(file, file)}, line {tb.tb_lineno}"
-        tb = tb.tb_next
-    return where
-
-
-def _render_msg(
-    env: jinja2.Environment, err: Exception, name: str, page: Page, *, kind: bool
-) -> str:
-    where = _location(env, err)
-    detail = f" ({where})" if where else ""
-    what = f"{type(err).__name__}: {err}" if kind else str(err)
-    return f"cannot render {name!r} for page {page.url!r}: {what}{detail}"
+    return _build_env(site, template_loader(site), collections, data, now)
 
 
 def render_page(
@@ -154,16 +156,17 @@ def render_page(
     """Render ``template`` (default: the page's own) with ``page`` in context."""
     name = template or page.template
     try:
-        return env.get_template(name).render(page=page, **context)
-    except jinja2.TemplateError as err:
-        raise RenderError(_render_msg(env, err, name, page, kind=False)) from err
+        with active(env):
+            return env.get_template(name).render(page=page, **context)
+    except RenderError:
+        raise  # a component of some page, already named
     except Exception as err:
-        raise RenderError(_render_msg(env, err, name, page, kind=True)) from err
+        raise render_error(env, err, repr(name), page.url) from err
 
 
 def head_tags(site: Site, page: Page) -> Markup:
     """The documented ``<head>`` tags, ignoring any target-site overrides."""
-    env = _build_env(site, _builtins(), None, None, None)
+    env = _build_env(site, builtin_loader(), None, None, None)
     html = render_page(env, page, template=_HEAD)
     return Markup(html)  # noqa: S704 -- output of an autoescaped template
 
@@ -173,7 +176,7 @@ def favicon_links(site: Site) -> str:
     # Root-relative on purpose: the tags are printed for the user to paste into
     # pages at any depth, so a page-relative href would be wrong.
     site = replace(site, relative_links=False)
-    env = _build_env(site, _builtins(), None, None, None)
+    env = _build_env(site, builtin_loader(), None, None, None)
     page = Page(
         url="",
         output="index.html",

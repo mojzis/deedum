@@ -13,6 +13,7 @@ from typing import Any
 from markupsafe import Markup
 
 from deedum.builder import Builder, BuildReport, output_for
+from deedum.components import active
 from deedum.content import build_collections, load_data, load_pages
 from deedum.errors import ConfigError, DeedumError
 from deedum.site import Page, Site
@@ -20,7 +21,7 @@ from deedum.site import Page, Site
 _BUILTIN_GLOBALS = frozenset(
     {
         "site", "page", "url", "absolute", "collections", "data", "now",
-        "image_size", "head_extra",
+        "image_size", "head_extra", "fail",
     }
 )  # fmt: skip
 _META_RESERVED = ("url", "output", "meta", "source_path")
@@ -269,10 +270,11 @@ def build(
     )
     builder.env.filters.update(filters)
     builder.env.globals.update(globals_)
-    for page in pages:
-        ctx = _context(app, page)
-        builder.render(page.template, page.url, page=page, **ctx)
-    builder.copy_static()
-    report = builder.finish()
-    _call(app, "after_build", builder.out)
+    with active(builder.env):  # so the hooks read rendered page bodies
+        for page in pages:
+            ctx = _context(app, page)
+            builder.render(page.template, page.url, page=page, **ctx)
+        builder.copy_static()
+        report = builder.finish()
+        _call(app, "after_build", builder.out)
     return report
