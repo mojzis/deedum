@@ -50,9 +50,13 @@ def _location(env: jinja2.Environment, err: BaseException) -> str:
 def render_error(
     env: jinja2.Environment, err: Exception, what: str, page_url: str
 ) -> RenderError:
-    """A RenderError saying ``what`` failed for which page, why and where."""
+    """A RenderError saying ``what`` failed for which page, why and where.
+
+    The hint of a DeedumError raised inside the template is kept.
+    """
     where = _location(env, err)
     detail = f" ({where})" if where else ""
     expected = isinstance(err, (jinja2.TemplateError, DeedumError))
     why = str(err) if expected else f"{type(err).__name__}: {err}"
-    return RenderError(f"cannot render {what} for page {page_url!r}: {why}{detail}")
+    msg = f"cannot render {what} for page {page_url!r}: {why}{detail}"
+    return RenderError(msg, hint=err.hint if isinstance(err, DeedumError) else None)

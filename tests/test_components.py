@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import jinja2
 import pytest
@@ -429,6 +430,26 @@ def test_component_failure_names_template_and_page(tmp_path, template, needle):
     assert needle in message
     assert "(_components/bad.html, line 1)" in message
     assert "RecursionError" not in message
+
+
+@pytest.mark.parametrize(
+    ("page_template", "component"),
+    [("{{ fail() }}", ""), ("{{ page.body }}", "{{ fail() }}")],
+)
+def test_hint_of_an_error_in_a_template_is_kept(tmp_path, page_template, component):
+    site = make_site(tmp_path, {"x.md": "<c/>"}, {"c": component})
+    put(tmp_path / "templates" / "page.html", page_template)
+    (page,) = load_pages(site)
+
+    def fail() -> str:
+        raise DeedumError("x", hint="h")
+
+    env = make_env(site)
+    helpers: dict[str, Any] = {"fail": fail}
+    env.globals.update(helpers)
+    with pytest.raises(RenderError) as err:
+        render_page(env, page)
+    assert err.value.hint == "h"
 
 
 def test_unreadable_component_template_fails_at_load(tmp_path):
