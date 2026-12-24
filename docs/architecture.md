@@ -13,6 +13,11 @@ is a client of the same API a hand-written build script uses.
 - **content**: loads `content/**/*.md` into pages (frontmatter, markdown, title and
   description fallbacks), collections, data files; `split_slides` cuts a page's
   markdown into slides and speaker notes.
+- **components**: tag components (decision 0022). The markdown parser with its block
+  rule, component lookup, and rendering of `_components/<name>.html` when `page.body` is
+  read during a build. `split_slides` does not use them yet.
+- **templating**: what `render` and `components` share: the template loaders and the
+  `RenderError` message.
 - **render**: the Jinja environment (target templates before built-ins) and the
   built-in templates under `deedum/templates/deedum/`. Registers the `slides` filter;
   `slides.html` is the built-in deck (decision 0017).
@@ -46,6 +51,11 @@ is a client of the same API a hand-written build script uses.
 
 `deedum build`: config → `App.load_pages()` → `Builder.render` per page → copy static →
 `finish()` (extras) → `App.after_build()` → optional check.
+
+Components in that flow: `load_pages` parses the tags and fails on mistakes, before the
+`Builder` clears the output → from the first `App.context()` to `after_build()` the
+builder's environment is active, and the first read of a `page.body` renders its
+components, once per page.
 
 `deedum extras <dir>`: config → scan HTML in `<dir>` → sitemap, robots, favicons,
 `.nojekyll`.
