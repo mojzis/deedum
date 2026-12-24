@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import jinja2
 from jinja2.runtime import Context
@@ -15,7 +15,7 @@ from PIL import Image
 from deedum.assets import AssetNames
 from deedum.components import Attrs, active
 from deedum.content import split_slides
-from deedum.errors import RenderError
+from deedum.errors import DeedumError, RenderError
 from deedum.site import Page, Site, _is_external, _split_suffix
 from deedum.templating import builtin_loader, render_error, template_loader
 
@@ -73,7 +73,12 @@ class _Environment(jinja2.Environment):
     def _attr(self, attrs: Attrs, name: Any) -> Any:
         if name in attrs:
             return attrs[name]
-        return self.undefined(obj=attrs, name=name)
+        return self.undefined(f"the tag has no attribute {name!r}", attrs, name)
+
+
+def _fail(message: object) -> NoReturn:
+    """``fail(message)`` in a template: stop the build with ``message``."""
+    raise DeedumError(str(message))
 
 
 def _build_env(
@@ -111,6 +116,7 @@ def _build_env(
         "data": {} if data is None else data,
         "now": now if now is not None else dt.datetime.now(dt.UTC),
         "image_size": _image_sizer(site),
+        "fail": _fail,
         # Trusted config, the one raw-HTML wrap besides the markdown body.
         "head_extra": Markup(site.head_extra),  # noqa: S704 -- trusted site config
     }

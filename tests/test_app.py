@@ -254,6 +254,7 @@ def test_deedum_error_in_hook_keeps_type_hint_and_gains_name(tmp_path):
         ("globals", "[]", "dict"),
         ("globals", "{1: 2}", "keys must be strings"),
         ("globals", "{'site': 1}", "site is a built-in global"),
+        ("globals", "{'fail': print}", "fail is a built-in global"),
         ("globals", "{'url': 1, 'data': 2}", "data, url is a built-in global"),
     ],
 )

@@ -239,6 +239,25 @@ def test_dict_methods_of_attrs_are_undefined(tmp_path, use):
         html(tmp_path, '<c title="x" />', {"c": f"{{{{ {use} }}}}"})
 
 
+@pytest.mark.parametrize("use", ["attrs.nope", 'attrs["nope"]'])
+def test_missing_attribute_speaks_of_the_tag(tmp_path, use):
+    message = render_failure(tmp_path, f"{{{{ {use} }}}}")
+    assert "for page 'x/': the tag has no attribute 'nope' (" in message
+    assert "deedum.components" not in message
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ('{{ attrs.nope|default("d") }}', "d"),
+        ('{{ attrs.a|default("d") }}', "v"),
+        ("{{ attrs.nope is defined }} {{ attrs.a is defined }}", "False True"),
+    ],
+)
+def test_missing_attribute_can_have_a_default(tmp_path, template, expected):
+    assert html(tmp_path, '<c a="v" />', {"c": template}) == expected
+
+
 @pytest.mark.parametrize(
     ("tag", "needle"),
     [

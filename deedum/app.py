@@ -21,7 +21,7 @@ from deedum.site import Page, Site
 _BUILTIN_GLOBALS = frozenset(
     {
         "site", "page", "url", "absolute", "collections", "data", "now",
-        "image_size", "head_extra",
+        "image_size", "head_extra", "fail",
     }
 )  # fmt: skip
 _META_RESERVED = ("url", "output", "meta", "source_path")
