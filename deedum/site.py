@@ -6,7 +6,7 @@ import datetime as dt
 import posixpath
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -172,7 +172,7 @@ def _is_external(path: str) -> bool:
 
 
 @dataclass(frozen=True)
-class Page:
+class Page:  # noqa: PLW1641 -- the frozen dataclass still generates the hash
     """One page of the site. Unknown frontmatter keys read as attributes.
 
     ``body`` of a page with components is rendered on reading, inside a build
@@ -195,6 +195,21 @@ class Page:
     alternates: Mapping[str, str] = field(default_factory=dict, compare=False)
     meta: Mapping[str, Any] = field(default_factory=dict, compare=False)
     source_path: Path | None = None
+
+    def __eq__(self, other: object) -> bool:
+        """Compare the stored fields; an unrendered ``body`` is never rendered.
+
+        The generated method reads ``body`` through ``__getattribute__``, so a
+        component that compares pages would render them, its own page included.
+        """
+        if not isinstance(other, Page) or other.__class__ is not self.__class__:
+            return NotImplemented
+        stored = object.__getattribute__
+        return all(
+            stored(self, f.name) == stored(other, f.name)
+            for f in fields(self)
+            if f.compare
+        )
 
     def __getattribute__(self, name: str) -> Any:
         """Swap an unrendered ``body`` for its HTML while a build is running."""

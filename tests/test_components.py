@@ -27,7 +27,14 @@ from deedum import (
     make_env,
     render_page,
 )
-from deedum.components import MD, Library, parse, render_tokens
+from deedum.components import (
+    MD,
+    Library,
+    UnrenderedBody,
+    active,
+    parse,
+    render_tokens,
+)
 from deedum.components import Scope as ParseScope
 
 NOW = dt.datetime(2026, 1, 2, 3, 4, 5, tzinfo=dt.UTC)
@@ -643,3 +650,67 @@ def test_hash_is_stable_across_rendering(tmp_path, page):
     env.filters["hash_of"] = hash
     put(tmp_path / "templates" / "page.html", "{{ page|hash_of }}")
     assert render_page(env, page) == str(hash(page))
+
+
+# ---- comparing pages -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("loop", "expected"),
+    [
+        ("for p in collections.blog if p != page", {"a": "[B]", "b": "[A]"}),
+        ("for p in collections.blog if p == page", {"a": "[A]", "b": "[B]"}),
+        ("for p in [page] if p in collections.blog", {"a": "[A]", "b": "[B]"}),
+        ("for p in collections.blog if p not in [page]", {"a": "[B]", "b": "[A]"}),
+    ],
+)
+def test_components_can_compare_pages(tmp_path, loop, expected):
+    others = f"{{% {loop} %}}[{{{{ p.title }}}}]{{% endfor %}}"
+    pages = {
+        f"blog/{name}.md": f"---\ntitle: {name.upper()}\n---\n<others/>\n"
+        for name in expected
+    }
+    site = make_site(tmp_path, pages, {"others": others})
+    loaded = load_pages(site)
+    env = make_env(site, collections=build_collections(loaded))
+    assert {p.url[5]: render_page(env, p) for p in loaded} == expected
+
+
+def test_comparing_pages_does_not_resolve_bodies(tmp_path, page, monkeypatch):
+    site = bare_site(tmp_path)
+    (twin,) = load_pages(site)
+    put(tmp_path / "content" / "x.md", "<note>other</note>\n")
+    other = replace(page, body=load_pages(site)[0].body)
+
+    def refuse(*_args):
+        pytest.fail("comparing pages resolved a body")
+
+    monkeypatch.setattr(UnrenderedBody, "resolve", refuse)
+    with active(make_env(site)):
+        assert page == twin
+        assert page != other
+        assert other not in [page, twin]
+
+
+@pytest.mark.parametrize(
+    ("change", "equal"),
+    [
+        ({}, True),
+        ({"meta": {"k": 1}}, True),  # compare=False
+        ({"title": "New"}, False),
+        ({"body": Markup("<p>hi</p>")}, False),
+    ],
+)
+def test_pages_compare_by_every_compared_field(page, change, equal):
+    assert (page == replace(page, **change)) is equal
+
+
+def test_pages_with_plain_bodies_compare_by_body(page):
+    plain = replace(page, body=Markup("a"))
+    assert plain == replace(page, body=Markup("a"))
+    assert plain != replace(page, body=Markup("b"))
+
+
+def test_pages_are_hashable_and_differ_from_other_types(page):
+    assert len({page, replace(page)}) == 1
+    assert page != page.url
