@@ -1,7 +1,7 @@
 {# A terminal window. Styled inline, so it needs nothing from the site (decision 0022). #}
 {% set title = attrs.title|default("") %}
 {% if title is true %}{{ fail('title needs a value: write title="..."') }}{% endif %}
-<div class="deedum-terminal" style="box-sizing:border-box;flex:none;min-width:0;max-width:100%;margin:.8em 0;border:1px solid #4b5563;border-radius:.5em;overflow:hidden;background:#16181d;color:#e5e7eb;text-align:left;print-color-adjust:exact;-webkit-print-color-adjust:exact">
+<div class="deedum-terminal" style="box-sizing:border-box;flex:0 1 auto;min-width:0;min-height:max-content;max-width:100%;margin:.8em 0;border:1px solid #4b5563;border-radius:.5em;overflow:hidden;background:#16181d;color:#e5e7eb;text-align:left;print-color-adjust:exact;-webkit-print-color-adjust:exact">
 <div style="display:flex;align-items:center;gap:.8em;padding:.5em .8em;background:#2b2f38;color:#d1d5db;font-size:.8em;line-height:1.4">
 <span aria-hidden="true" style="display:flex;flex:none;gap:.4em">
 {% for color in ["#f87171", "#fbbf24", "#4ade80"] %}

@@ -149,6 +149,15 @@ def test_output_needs_nothing_from_outside(tmp_path, name):
     assert not re.search(r"<style|<script|<img|<link|url\(|//|\sid=", html)
 
 
+@pytest.mark.parametrize("name", ["terminal", "callout"])
+def test_root_may_shrink_in_width_but_not_in_height(tmp_path, name):
+    html = render(tmp_path, f"<{name}>x</{name}>")
+    (style,) = re.findall(rf'<div class="deedum-{name}" style="([^"]*)"', html)
+    rules = style.split(";")
+    assert {"flex:0 1 auto", "min-width:0", "min-height:max-content"} <= set(rules)
+    assert "flex:none" not in rules
+
+
 @pytest.mark.parametrize("template", TEMPLATES)
 def test_terminal_in_a_callout(tmp_path, template):
     source = "<callout>\n<terminal>\n<callout>\n</terminal>\n</callout>"

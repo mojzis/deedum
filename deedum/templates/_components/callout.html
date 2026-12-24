@@ -10,7 +10,7 @@
 {% if type not in types %}{{ fail("type '" ~ type ~ "' is not allowed: use note, tip or warning") }}{% endif %}
 {% if title is true %}{{ fail('title needs a value: write title="..."') }}{% endif %}
 {% set label, color = types[type] %}
-<div class="deedum-callout" style="box-sizing:border-box;flex:none;min-width:0;max-width:100%;margin:.8em 0;padding:.6em 1em;border:1px solid {{ color }};border-left-width:.35em;border-radius:.3em;text-align:left;overflow-wrap:break-word">
+<div class="deedum-callout" style="box-sizing:border-box;flex:0 1 auto;min-width:0;min-height:max-content;max-width:100%;margin:.8em 0;padding:.6em 1em;border:1px solid {{ color }};border-left-width:.35em;border-radius:.3em;text-align:left;overflow-wrap:break-word">
 <div style="font-weight:bold">{% block title %}{{ title if title|trim else label }}{% endblock %}</div>
 <div style="overflow-x:auto">{{ body }}</div>
 </div>
