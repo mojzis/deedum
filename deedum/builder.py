@@ -17,6 +17,7 @@ from typing import Any
 from markupsafe import Markup
 
 from deedum.assets import hashed_name, is_hashed
+from deedum.components import active
 from deedum.errors import ConfigError, ContentError, DeedumError
 from deedum.extras import favicons as favicons_mod
 from deedum.extras import feeds as feeds_mod
@@ -373,15 +374,16 @@ class Builder:
         master = favicons_mod.load_master(self.site)
         for name, label in planned:
             self._claim(name, label)
-        written = [
-            render_404(self.env, self.site, self.out),
-            write_sitemap(self.site, self._pages, self.out),
-            write_robots(self.site, self.out),
-            write_nojekyll(self.out),
-            *write_favicons(self.site, self.out, master),
-            *write_feeds(self.site, self._pages, self.out, self._now),
-            *write_llms(self.site, self._pages, self.out),
-        ]
+        with active(self.env):  # feeds read page bodies
+            written = [
+                render_404(self.env, self.site, self.out),
+                write_sitemap(self.site, self._pages, self.out),
+                write_robots(self.site, self.out),
+                write_nojekyll(self.out),
+                *write_favicons(self.site, self.out, master),
+                *write_feeds(self.site, self._pages, self.out, self._now),
+                *write_llms(self.site, self._pages, self.out),
+            ]
         self._finished = True
         return BuildReport(
             pages=self._rendered,

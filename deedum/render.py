@@ -13,7 +13,9 @@ from markupsafe import Markup
 from PIL import Image
 
 from deedum.assets import AssetNames
+from deedum.components import active
 from deedum.content import split_slides
+from deedum.errors import RenderError
 from deedum.site import Page, Site, _is_external, _split_suffix
 from deedum.templating import builtin_loader, render_error, template_loader
 
@@ -117,7 +119,10 @@ def render_page(
     """Render ``template`` (default: the page's own) with ``page`` in context."""
     name = template or page.template
     try:
-        return env.get_template(name).render(page=page, **context)
+        with active(env):
+            return env.get_template(name).render(page=page, **context)
+    except RenderError:
+        raise  # a component of some page, already named
     except Exception as err:
         raise render_error(env, err, repr(name), page.url) from err
 

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from markupsafe import Markup
 
+from deedum.components import UnrenderedBody
 from deedum.errors import ConfigError
 
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -172,13 +173,17 @@ def _is_external(path: str) -> bool:
 
 @dataclass(frozen=True)
 class Page:
-    """One page of the site. Unknown frontmatter keys read as attributes."""
+    """One page of the site. Unknown frontmatter keys read as attributes.
+
+    ``body`` of a page with components is rendered on reading, inside a build
+    (decision 0022); before that it is an ``UnrenderedBody``.
+    """
 
     url: str
     output: str
     title: str
     description: str
-    body: Markup
+    body: Markup = field(hash=False)  # so the hash is the same before rendering
     source: str
     template: str
     date: dt.date | None = None
@@ -190,6 +195,13 @@ class Page:
     alternates: Mapping[str, str] = field(default_factory=dict, compare=False)
     meta: Mapping[str, Any] = field(default_factory=dict, compare=False)
     source_path: Path | None = None
+
+    def __getattribute__(self, name: str) -> Any:
+        """Swap an unrendered ``body`` for its HTML while a build is running."""
+        value = super().__getattribute__(name)
+        if name == "body" and isinstance(value, UnrenderedBody):
+            return value.resolve(self)
+        return value
 
     def __getattr__(self, name: str) -> Any:
         """Fall back to ``meta`` so a template's ``page.tags`` works."""

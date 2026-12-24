@@ -451,3 +451,40 @@ def test_symlinks_skipped(tmp_path):
     (content / "ext").symlink_to(outside, target_is_directory=True)
     (content / "link.md").symlink_to(outside / "f.md")
     assert [p.url for p in load_pages(site)] == ["a/"]
+
+
+NOTE_TEMPLATE = {"templates/_components/note.html": "<aside>{{ body }}</aside>"}
+
+
+def test_title_and_description_skip_components(tmp_path):
+    text = "<note>\n# inside\n\nnot this\n</note>\n\n# Real title\n\nFirst para.\n"
+    page = pages_of(tmp_path, {**NOTE_TEMPLATE, "content/x.md": text})["x/"]
+    assert (page.title, page.description) == ("Real title", "First para.")
+    assert page.source == text
+
+
+def test_only_a_component_leaves_the_fallbacks(tmp_path):
+    files = {**NOTE_TEMPLATE, "content/x.md": "<note>\n# in\n\npara\n</note>\n"}
+    page = pages_of(tmp_path, files)["x/"]
+    assert (page.title, page.description) == ("x", "")
+
+
+def test_page_without_components_keeps_a_plain_markup_body(tmp_path):
+    files = {
+        **NOTE_TEMPLATE,
+        "content/x.md": "a <note>\n\n<b>\n",
+        "content/y.md": "<note/>\n",
+    }
+    pages = pages_of(tmp_path, files)
+    assert type(pages["x/"].body) is Markup
+    assert pages["x/"].body == "<p>a <note></p>\n<b>\n"
+    assert not isinstance(pages["y/"].body, str)
+
+
+def test_draft_with_an_unclosed_component_is_skipped(tmp_path):
+    files = {
+        **NOTE_TEMPLATE,
+        "content/x.md": "---\ndraft: true\n---\n<note>\n",
+        "content/y.md": "<note/>\n",
+    }
+    assert list(pages_of(tmp_path, files)) == ["y/"]

@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from deedum import Site, load_pages, make_env, render_page
+import pytest
+
+from deedum import ContentError, Site, load_pages, make_env, render_page
 from deedum.content import split_slides
 
 BASE = "https://e.org"
@@ -95,3 +97,24 @@ def test_target_can_extend_the_deck_style(tmp_path: Path):
     _, html = render_deck(tmp_path)
     assert ":root{--accent:red}" in html
     assert 'class="slide"' in html
+
+
+def test_deck_with_component_templates_but_no_tags_is_unchanged(tmp_path: Path):
+    source = DECK.split("---\n", 2)[2]
+    before = split_slides(source)
+    folder = tmp_path / "templates" / "_components"
+    folder.mkdir(parents=True)
+    (folder / "note.html").write_text("<aside>{{ body }}</aside>")
+    _, html = render_deck(tmp_path)
+    assert split_slides(source) == before
+    assert [slide.body in html for slide in before] == [True] * 3
+
+
+def test_unclosed_component_in_a_deck_fails_at_load(tmp_path: Path):
+    folder = tmp_path / "templates" / "_components"
+    folder.mkdir(parents=True)
+    (folder / "note.html").write_text("<aside>{{ body }}</aside>")
+    (tmp_path / "content").mkdir()
+    (tmp_path / "content" / "talk.md").write_text(f"{DECK}\n<note>\n")
+    with pytest.raises(ContentError, match=r"talk\.md:\d+: <note> is never closed"):
+        load_pages(Site(title="S", base_url=BASE, root=tmp_path))

@@ -9,17 +9,18 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
-from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from markupsafe import Markup
 
+from deedum import components
 from deedum.errors import ContentError
 from deedum.site import Page, Site
+from deedum.templating import template_loader
 
-_MD = MarkdownIt("commonmark").enable("table")
+_MD = components.MD
 _DESCRIPTION_MAX = 160
 _STR_KEYS = ("title", "description", "slug", "template", "image", "lang")
 _BOOL_KEYS = ("draft", "noindex")
@@ -277,10 +278,20 @@ def _template_for(site: Site, collection: str, meta: Mapping[str, Any]) -> str:
     return "page.html"
 
 
-def _load_page(site: Site, path: Path, rel: str) -> Page | None:
+def _body(tokens: list[Token]) -> Markup:
+    """The HTML, or its stand-in until the build when there are components."""
+    if any(tok.type == components.TOKEN for tok in tokens):
+        return cast("Markup", components.UnrenderedBody(tokens))
+    return _render(tokens)
+
+
+def _load_page(
+    site: Site, path: Path, rel: str, library: components.Library
+) -> Page | None:
     content_root = site.root / site.content
     rel_parts = path.relative_to(content_root).parts
-    body_text, yaml_text = _split_frontmatter(_read_text(path, rel), rel)
+    text = _read_text(path, rel)
+    body_text, yaml_text = _split_frontmatter(text, rel)
     meta = {} if yaml_text is None else _parse_frontmatter(yaml_text, rel)
     _check_types(meta, rel)
     url = _url_for(rel_parts, meta.get("slug"), rel)
@@ -288,18 +299,19 @@ def _load_page(site: Site, path: Path, rel: str) -> Page | None:
     updated = _as_date(meta.get("updated"), "updated", rel)
     if meta.get("draft"):
         return None
-    tokens = _MD.parse(body_text)
+    above = text.removesuffix(body_text).count("\n") if body_text else 0
+    scope = components.Scope(library, rel, url, offset=above)
+    tokens = components.parse(body_text, scope)
     description = meta.get("description") or _first_paragraph(tokens)
     h1, rendered = (None, tokens) if "title" in meta else _take_h1(tokens)
     title = meta.get("title") or h1 or _fallback_title(site, rel_parts)
-    html = _MD.renderer.render(rendered, _MD.options, {})
     collection = rel_parts[0] if len(rel_parts) > 1 else ""
     return Page(
         url=url,
         output=f"{url}index.html",
         title=title,
         description=description,
-        body=Markup(html),  # noqa: S704 -- owner-authored markdown, marked safe once here
+        body=_body(rendered),
         source=body_text,
         template=_template_for(site, collection, meta),
         date=when,
@@ -319,11 +331,12 @@ def load_pages(site: Site) -> list[Page]:
     content_root = site.root / site.content
     if not content_root.is_dir():
         return []
+    library = components.Library(template_loader(site))
     pages: dict[str, Page] = {}
     sources: dict[str, str] = {}
     for path in _find_markdown(content_root):
         rel = _rel(site, path)
-        page = _load_page(site, path, rel)
+        page = _load_page(site, path, rel, library)
         if page is None:
             continue
         if page.url in pages:
