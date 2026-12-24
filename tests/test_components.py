@@ -40,7 +40,7 @@ from deedum.components import Scope as ParseScope
 NOW = dt.datetime(2026, 1, 2, 3, 4, 5, tzinfo=dt.UTC)
 NOTE = '<aside class="note" data-t="{{ attrs.title|default("") }}">{{ body }}</aside>'
 TERM = '<pre class="term">{{ text }}</pre>'
-DUMP = "{% for k, v in attrs.items() %}[{{ k }}={{ v }}]{% endfor %}"
+DUMP = "{% for k, v in attrs|items %}[{{ k }}={{ v }}]{% endfor %}"
 TEMPLATES = {"note": NOTE, "term": TERM, "dump": DUMP}
 
 
@@ -208,6 +208,34 @@ def test_attributes(tmp_path, attrs, expected):
 def test_bare_attribute_is_true(tmp_path):
     out = html(tmp_path, "<c open />", {"c": "{{ attrs.open is true }}"})
     assert out == "True"
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ('{{ attrs.items }}|{{ attrs["items"] }}|{{ attrs.title }}', "3|3|x"),
+        ('{{ attrs.keys|default("-") }}|{{ attrs["keys"]|default("-") }}', "-|-"),
+        ("{{ attrs.get is defined }}", "False"),
+        (
+            "{% for k, v in attrs|items %}{{ k }}={{ v }};{% endfor %}",
+            "items=3;title=x;",
+        ),
+        ("<i{{ attrs|xmlattr }}>", '<i items="3" title="x">'),
+        ('{{ "items" in attrs }} {{ "keys" in attrs }}', "True False"),
+        ("{% macro m(a) %}{{ a.items }}{% endmacro %}{{ m(attrs) }}", "3"),
+    ],
+)
+def test_attributes_named_like_dict_methods(tmp_path, template, expected):
+    assert html(tmp_path, '<c items="3" title="x" />', {"c": template}) == expected
+
+
+@pytest.mark.parametrize(
+    "use",
+    ["attrs.items", 'attrs["items"]', "attrs.items()", 'attrs.get("title")'],
+)
+def test_dict_methods_of_attrs_are_undefined(tmp_path, use):
+    with pytest.raises(RenderError, match=r"component '_components/c\.html'.*no attr"):
+        html(tmp_path, '<c title="x" />', {"c": f"{{{{ {use} }}}}"})
 
 
 @pytest.mark.parametrize(
@@ -539,12 +567,17 @@ def test_body_is_rendered_once_per_environment(tmp_path):
     assert [render_page(env, page), render_page(env, page)] == ["a", "a"]
 
 
-def test_attribute_changes_in_a_template_do_not_leak(tmp_path):
-    template = "{{ attrs.pop('a') }}"
+def test_attribute_changes_in_a_filter_do_not_leak(tmp_path):
+    template = "{{ attrs|take('a') }}"
     site = make_site(tmp_path, {"x.md": '<c a="1"/>'}, {"c": template})
     (page,) = load_pages(site)
-    outputs = [render_page(make_env(site), page) for _ in range(2)]
-    assert outputs == ["1", "1"]
+
+    def render_fresh() -> str:
+        env = make_env(site)
+        env.filters["take"] = dict.pop
+        return render_page(env, page)
+
+    assert [render_fresh(), render_fresh()] == ["1", "1"]
 
 
 def test_body_is_real_markup_in_templates(tmp_path):

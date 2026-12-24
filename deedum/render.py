@@ -13,7 +13,7 @@ from markupsafe import Markup
 from PIL import Image
 
 from deedum.assets import AssetNames
-from deedum.components import active
+from deedum.components import Attrs, active
 from deedum.content import split_slides
 from deedum.errors import RenderError
 from deedum.site import Page, Site, _is_external, _split_suffix
@@ -55,6 +55,27 @@ def _measure(static: Path, path: str) -> tuple[int, int] | None:
         return None
 
 
+class _Environment(jinja2.Environment):
+    """Jinja's environment, except that ``Attrs`` has keys and no methods."""
+
+    def getattr(self, obj: Any, attribute: str) -> Any:
+        """``obj.attribute`` in a template."""
+        if isinstance(obj, Attrs):
+            return self._attr(obj, attribute)
+        return super().getattr(obj, attribute)
+
+    def getitem(self, obj: Any, argument: Any) -> Any:
+        """``obj[argument]``, which Jinja falls back from to the Python attribute."""
+        if isinstance(obj, Attrs):
+            return self._attr(obj, argument)
+        return super().getitem(obj, argument)
+
+    def _attr(self, attrs: Attrs, name: Any) -> Any:
+        if name in attrs:
+            return attrs[name]
+        return self.undefined(obj=attrs, name=name)
+
+
 def _build_env(
     site: Site,
     loader: jinja2.BaseLoader,
@@ -62,7 +83,7 @@ def _build_env(
     data: dict[str, Any] | None,
     now: dt.datetime | None,
 ) -> jinja2.Environment:
-    env = jinja2.Environment(
+    env = _Environment(
         loader=loader,
         autoescape=True,
         undefined=jinja2.StrictUndefined,

@@ -31,8 +31,12 @@ is raw HTML as before, without a warning.
 **Template variables.** `attrs`, `text` (dedented plain string, autoescaped), `body` (the
 content as markdown) and `page` (the page holding the tag), plus the environment's
 globals and filters. `App.context()` variables are not there. Read optional attributes
-with a default, `attrs.title|default("")`, and names that are also dict methods with
-brackets, `attrs["items"]`.
+with a default, `attrs.title|default("")`.
+
+`attrs` has keys and no methods: `attrs.items` and `attrs["items"]` are the attribute
+`items`, or undefined when the tag has none, never the dict method. So `attrs.get(...)`
+and `attrs.items()` are a `RenderError`; use `|default` and the `items` filter
+(`attrs|items`). `"x" in attrs` and `attrs|xmlattr` work.
 
 **`body` is detected statically.** While loading, the template and those it extends,
 includes or imports by constant name are searched for the name `body`.

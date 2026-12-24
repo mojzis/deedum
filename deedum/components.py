@@ -305,6 +305,15 @@ def _uses_body(name: str, scope: Scope) -> bool:
 
 # ---- rendering -------------------------------------------------------------
 
+
+class Attrs(dict[str, str | bool]):
+    """``attrs`` in a component template.
+
+    The build's environment looks names up in it as keys only, so ``attrs.items`` is
+    the attribute ``items`` or undefined, never the dict method.
+    """
+
+
 _ACTIVE: ContextVar[jinja2.Environment | None] = ContextVar(
     "deedum_environment", default=None
 )
@@ -332,7 +341,7 @@ def render_tokens(
 def _render_component(component: Component, page: Page, env: jinja2.Environment) -> str:
     name = _template(component.name)
     context: dict[str, Any] = {
-        "attrs": dict(component.attrs),
+        "attrs": Attrs(component.attrs),
         "text": component.text,
         "page": page,
     }
