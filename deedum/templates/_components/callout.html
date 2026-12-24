@@ -1,0 +1,16 @@
+{# A bordered note. Styled inline, so it needs nothing from the site (decision 0022). #}
+{% set types = {
+  "note": ("Note", "#3b82f6"),
+  "tip": ("Tip", "#16a34a"),
+  "warning": ("Warning", "#d97706"),
+} %}
+{% set type = attrs.type|default("note") %}
+{% set title = attrs.title|default("") %}
+{% if type is true %}{{ fail("type without a value is not allowed: use note, tip or warning") }}{% endif %}
+{% if type not in types %}{{ fail("type '" ~ type ~ "' is not allowed: use note, tip or warning") }}{% endif %}
+{% if title is true %}{{ fail('title needs a value: write title="..."') }}{% endif %}
+{% set label, color = types[type] %}
+<div class="deedum-callout" style="box-sizing:border-box;flex:none;min-width:0;max-width:100%;margin:.8em 0;padding:.6em 1em;border:1px solid {{ color }};border-left-width:.35em;border-radius:.3em;text-align:left;overflow-wrap:break-word">
+<div style="font-weight:bold">{% block title %}{{ title if title|trim else label }}{% endblock %}</div>
+<div style="overflow-x:auto">{{ body }}</div>
+</div>
