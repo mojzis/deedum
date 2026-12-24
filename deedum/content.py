@@ -202,30 +202,38 @@ def _render(tokens: list[Token]) -> Markup:
     return Markup(html)  # noqa: S704 -- owner-authored markdown, as for page bodies
 
 
-def _slide(tokens: list[Token]) -> Slide:
+def _slide(tokens: list[Token], render: Callable[[list[Token]], Markup]) -> Slide:
     cut = _note_start(tokens)
     if cut is None:
-        return Slide(body=_render(tokens), notes=Markup(""))
+        return Slide(body=render(tokens), notes=Markup(""))
     first = tokens[cut + 1].children[0]  # ty: ignore[not-subscriptable]
     first.content = first.content.removeprefix(_NOTE).lstrip()
-    return Slide(body=_render(tokens[:cut]), notes=_render(tokens[cut:]))
+    return Slide(body=render(tokens[:cut]), notes=render(tokens[cut:]))
 
 
-def split_slides(source: str) -> list[Slide]:
+def split_slides(
+    source: str,
+    scope: components.Scope | None = None,
+    render: Callable[[list[Token]], Markup] = _render,
+) -> list[Slide]:
     """Split markdown into slides at top-level ``---`` rules (decision 0017).
 
     The first ``# heading`` stays on the first slide. Within a slide, a paragraph
     starting with ``Note:`` and everything after it become speaker notes.
+
+    With a ``scope``, component tags are parsed and ``render`` must render them;
+    without one they stay raw HTML.
     """
+    tokens = _MD.parse(source) if scope is None else components.parse(source, scope)
     slides: list[Slide] = []
     chunk: list[Token] = []
-    for tok in _MD.parse(source):
+    for tok in tokens:
         if tok.type == "hr" and tok.level == 0:
-            slides.append(_slide(chunk))
+            slides.append(_slide(chunk, render))
             chunk = []
         else:
             chunk.append(tok)
-    slides.append(_slide(chunk))
+    slides.append(_slide(chunk, render))
     return [s for s in slides if s.body.strip() or s.notes.strip()]
 
 

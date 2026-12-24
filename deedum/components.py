@@ -361,10 +361,26 @@ class _Bodies:
     """Page bodies of one environment, by ``id(page)``; pages are kept alive."""
 
     done: dict[int, tuple[Page, Markup]] = field(default_factory=dict)
-    rendering: set[int] = field(default_factory=set)
+    rendering: set[tuple[str, int]] = field(default_factory=set)
+    """The (part, ``id(page)``) being rendered right now."""
 
 
 _BODIES: WeakKeyDictionary[jinja2.Environment, _Bodies] = WeakKeyDictionary()
+
+
+@contextmanager
+def no_cycle(env: jinja2.Environment, page: Page, part: str) -> Generator[None]:
+    """Refuse to render ``part`` of ``page`` again from inside that rendering."""
+    rendering = _BODIES.setdefault(env, _Bodies()).rendering
+    key = (part, id(page))
+    if key in rendering:
+        msg = f"it reads the {part} of page {page.url!r} while rendering the {part}"
+        raise DeedumError(msg)
+    rendering.add(key)
+    try:
+        yield
+    finally:
+        rendering.discard(key)
 
 
 def _not_text(*_args: object, **_kwargs: object) -> NoReturn:
@@ -399,14 +415,8 @@ class UnrenderedBody:
         key = id(page)
         if key in bodies.done:
             return bodies.done[key][1]
-        if key in bodies.rendering:
-            msg = f"it reads the body of page {page.url!r} while rendering it"
-            raise DeedumError(msg)
-        bodies.rendering.add(key)
-        try:
+        with no_cycle(env, page, "body"):
             rendered = render_tokens(self._tokens, page, env)
-        finally:
-            bodies.rendering.discard(key)
         bodies.done[key] = (page, rendered)
         return rendered
 

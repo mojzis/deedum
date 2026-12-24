@@ -13,8 +13,8 @@ from markupsafe import Markup
 from PIL import Image
 
 from deedum.assets import AssetNames
-from deedum.components import Attrs, active
-from deedum.content import split_slides
+from deedum.components import Attrs, Library, Scope, active, no_cycle, render_tokens
+from deedum.content import Slide, split_slides
 from deedum.errors import DeedumError, RenderError
 from deedum.site import Page, Site, _is_external, _split_suffix
 from deedum.templating import builtin_loader, render_error, template_loader
@@ -121,7 +121,17 @@ def _build_env(
         "head_extra": Markup(site.head_extra),  # noqa: S704 -- trusted site config
     }
     env.globals.update(globals_)
-    env.filters["slides"] = lambda page: split_slides(page.source)
+    library = Library(loader)
+
+    def slides(page: Page) -> list[Slide]:
+        # Not the file: a deck may have none, or its source may have been replaced.
+        scope = Scope(library, f"source of page {page.url!r}", page.url)
+        with no_cycle(env, page, "slides"):
+            return split_slides(
+                page.source, scope, lambda tokens: render_tokens(tokens, page, env)
+            )
+
+    env.filters["slides"] = slides
     return env
 
 
