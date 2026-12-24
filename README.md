@@ -279,7 +279,9 @@ Three forms: content on its own lines, `<callout>all on one line</callout>`, and
   definition wins.
 
 Components are rendered in the pages and in the Atom feed. `index.md` siblings and
-`llms-full.txt` keep the tags as written.
+`llms-full.txt` keep the tags as written. They also work in [slides](#slides) and speaker
+notes, where a `---`, `# heading` or `Note:` inside one neither splits the slide nor
+starts the notes.
 
 Put components in a block or a column container: beside another one in a flex row, a
 callout can get very narrow.
@@ -315,9 +317,8 @@ restyle it, override `slides.html`, extend `builtin/slides.html` and add CSS in 
 The `slides` filter (`page | slides`) gives each slide's `body` and `notes` for a deck
 template of your own.
 
-[Components](#components) work in slides and in speaker notes: a `---`, `# heading` or
-`Note:` inside one neither splits the slide nor starts the notes. Content too tall for
-its slide is cut, so keep a terminal short.
+[Components](#components) work here too. Content too tall for its slide is cut, so keep a
+terminal short.
 
 ## Notes
 

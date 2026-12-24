@@ -528,6 +528,16 @@ def test_readme_python_example_runs(
     assert "<title>T</title>" in capsys.readouterr().out
 
 
+def test_readme_says_components_work_in_slides() -> None:
+    components, slides = (
+        " ".join(readme().split(f"\n## {name}\n")[1].split("\n## ")[0].split())
+        for name in ("Components", "Slides")
+    )
+    assert "in [slides](#slides) and speaker notes" in components
+    assert "[Components](#components)" in slides
+    assert "too tall for its slide is cut" in slides
+
+
 def readme_component() -> tuple[str, str, str]:
     """The README's own component: its file, its template and the markdown using it."""
     section = readme().split("### Your own component")[1]
