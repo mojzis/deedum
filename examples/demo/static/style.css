@@ -8,3 +8,5 @@ th, td { border: 1px solid #999; padding: 0.25rem 0.5rem; white-space: nowrap; }
 img { max-width: 100%; }
 footer { margin-top: 3rem; font-size: 0.875rem; }
 .meta { color: #666; }
+.card { margin: 1rem 0; padding: 0.25rem 1rem; border: 1px solid #999; border-radius: 0.5rem; }
+.card-title { font-weight: bold; }

@@ -19,6 +19,20 @@ Note: This line is a speaker note. Press `n` to show it.
 
 ---
 
+## Components on a slide
+
+<terminal title="talk.md">
+## The next slide
+
+---
+
+Note: inside the window this is only text
+</terminal>
+
+Note: This is the real speaker note of the slide with the terminal.
+
+---
+
 ## Keys
 
 | key | does |

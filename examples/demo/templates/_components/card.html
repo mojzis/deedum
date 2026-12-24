@@ -1,0 +1,12 @@
+{# A box with an optional title, which links to the site path in `to` when there is one. #}
+{% set title = attrs.title|default("") %}
+{% set to = attrs.to|default("") %}
+{% if title is true or to is true %}{{ fail('title and to need a value: write title="..."') }}{% endif %}
+<div class="card">
+{% if title and to %}
+<p class="card-title"><a href="{{ url(to) }}">{{ title }}</a></p>
+{% elif title %}
+<p class="card-title">{{ title }}</p>
+{% endif %}
+{{ body }}
+</div>
